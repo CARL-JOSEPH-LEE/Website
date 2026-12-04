@@ -182,47 +182,47 @@
     const TRACKS = [
       {
         title: "ENDLESS DREAM (エンドレス　ドリーマー)", artist: "shiki", seconds: 241,
-        preview: [92, 94, 92, 95, 95, 95, 95, 96, 96, 95, 95, 95, 95, 95, 95, 95, 93, 95, 95, 94, 95, 95, 95, 95, 95, 96, 84, 8],
+        preview: [71, 76, 60, 96, 70, 78, 80, 71, 89, 63, 86, 71, 68, 93, 66, 91, 74, 66, 84, 66, 87, 69, 67, 94, 59, 91, 41, 6],
       },
       {
         title: "True Blue", artist: "dj TAKA", seconds: 300,
-        preview: [31, 33, 47, 53, 63, 73, 74, 86, 94, 94, 95, 95, 68, 68, 93, 94, 96, 96, 95, 96, 95, 96, 94, 59, 68, 42, 33, 8],
+        preview: [23, 25, 31, 33, 34, 62, 61, 27, 86, 92, 81, 87, 27, 54, 82, 88, 85, 76, 87, 82, 83, 96, 82, 32, 59, 24, 22, 7],
       },
       {
         title: "1998", artist: "Binary Finary", seconds: 478,
-        preview: [8, 27, 23, 55, 89, 96, 90, 94, 94, 94, 93, 95, 95, 94, 92, 47, 33, 45, 83, 93, 96, 83, 91, 95, 93, 93, 94, 80],
+        preview: [10, 18, 21, 11, 95, 79, 67, 77, 95, 71, 78, 61, 92, 76, 64, 43, 16, 54, 43, 82, 71, 51, 89, 79, 74, 96, 82, 80],
       },
       {
         title: "AIR", artist: "Link to you?", seconds: 267,
-        preview: [78, 90, 95, 94, 83, 95, 95, 95, 95, 93, 93, 95, 94, 94, 94, 95, 96, 96, 96, 96, 95, 95, 95, 94, 94, 93, 68, 8],
+        preview: [13, 57, 71, 76, 37, 88, 83, 73, 86, 79, 83, 96, 86, 88, 78, 83, 89, 89, 95, 96, 80, 83, 86, 82, 83, 75, 28, 6],
       },
       {
         title: "C Sharp", artist: "The Quest", seconds: 458,
-        preview: [8, 54, 87, 88, 90, 92, 92, 79, 56, 52, 88, 96, 96, 94, 84, 78, 86, 89, 89, 83, 68, 94, 96, 96, 85, 85, 84, 64],
+        preview: [15, 20, 82, 61, 50, 56, 43, 45, 49, 39, 96, 88, 66, 65, 52, 46, 47, 48, 64, 93, 49, 72, 64, 66, 41, 43, 43, 52],
       },
       {
         title: "Dead of Night", artist: "if found", seconds: 233,
-        preview: [62, 79, 90, 89, 86, 75, 87, 93, 96, 95, 96, 93, 30, 68, 78, 84, 86, 77, 74, 87, 92, 91, 96, 96, 92, 71, 74, 8],
+        preview: [47, 21, 69, 63, 85, 50, 66, 96, 77, 91, 71, 87, 22, 21, 67, 65, 61, 55, 51, 44, 74, 79, 82, 91, 73, 48, 61, 6],
       },
       {
         title: "The Sound of Nature (Extended 2k20 Mix)", artist: "Talla 2XLC/Para X/Mario Lopez", seconds: 414,
-        preview: [10, 36, 75, 78, 89, 90, 85, 87, 82, 76, 45, 38, 61, 64, 53, 62, 89, 88, 87, 86, 87, 79, 93, 91, 96, 86, 52, 8],
+        preview: [12, 19, 82, 78, 95, 96, 80, 85, 91, 50, 25, 35, 53, 62, 41, 46, 80, 79, 76, 77, 76, 88, 83, 73, 79, 65, 60, 14],
       },
       {
         title: "Sparkles", artist: "Tiësto", seconds: 483,
-        preview: [91, 91, 92, 96, 94, 96, 96, 27, 17, 8, 28, 66, 95, 95, 95, 94, 95, 96, 94, 18, 20, 54, 89, 96, 95, 95, 93, 80],
+        preview: [77, 23, 26, 95, 39, 23, 80, 27, 31, 33, 29, 37, 35, 96, 43, 36, 77, 57, 51, 20, 26, 45, 32, 92, 41, 38, 77, 59],
       },
       {
         title: "Healing Dream", artist: "Sunday Club", seconds: 917,
-        preview: [8, 26, 34, 80, 93, 92, 94, 94, 95, 95, 90, 41, 56, 42, 83, 96, 87, 95, 95, 88, 77, 89, 92, 90, 90, 90, 81, 16],
+        preview: [10, 12, 15, 17, 31, 29, 23, 16, 46, 76, 96, 13, 36, 13, 37, 38, 19, 77, 59, 50, 25, 41, 51, 67, 78, 74, 62, 14],
       },
       {
         title: "Destination Sunshine (Tiësto Power Mix)", artist: "Balearic Bill", seconds: 549,
-        preview: [68, 67, 70, 81, 91, 96, 95, 90, 92, 58, 24, 8, 64, 90, 91, 92, 91, 91, 91, 85, 50, 87, 91, 92, 92, 94, 94, 64],
+        preview: [51, 96, 81, 46, 82, 76, 91, 78, 73, 53, 40, 47, 61, 66, 80, 88, 94, 73, 77, 74, 30, 83, 92, 76, 68, 96, 87, 43],
       },
       {
         title: "水の戯れ（ラヴェル） (水之嬉戏（拉威尔作曲）)", artist: "辻井伸行 (つじい のぶゆき)", seconds: 335,
-        preview: [16, 53, 48, 80, 64, 66, 80, 66, 50, 63, 71, 69, 70, 96, 65, 81, 78, 41, 55, 78, 84, 39, 48, 41, 59, 66, 62, 8],
+        preview: [12, 34, 32, 51, 27, 44, 43, 21, 29, 26, 46, 43, 48, 29, 31, 30, 36, 17, 55, 37, 96, 16, 31, 8, 33, 45, 37, 8],
       },
     ];
     const TOTAL_TRACKS = TRACKS.length;
@@ -648,8 +648,8 @@
       if (previousEnergy !== "0") toggleBtn.style.setProperty("--energy", "0");
       if (previousKick !== "0") toggleBtn.style.setProperty("--kick", "0");
       previousEnergy = previousKick = "0";
-      // A pause preserves the exact last rendered spectrum. Only a new track
-      // or a failed source clears it, so there is no fabricated resting chart.
+      // Pause freezes the measured spectrum. A new or failed source switches
+      // back to the selected track's offline loudness preview.
       if (hasSpectrum && !resetSpectrum) return;
       hasSpectrum = false;
       if (eqEl) eqEl.classList.remove("is-canvas");

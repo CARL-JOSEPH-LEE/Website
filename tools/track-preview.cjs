@@ -12,17 +12,18 @@ function measureTrack(file) {
   const samples = pcm.length / 2;
   if (samples < columns) throw new Error(`Audio is too short: ${file}`);
 
-  // Relative RMS over equal portions of the entire track, in decibels.
-  const decibels = Array.from({ length: columns }, (_, column) => {
-    const start = Math.floor(column * samples / columns);
-    const end = Math.floor((column + 1) * samples / columns);
+  // Sample short, equally spaced RMS windows. Averaging several bars of music
+  // into each column would erase the transients on heavily mastered tracks.
+  const windowSize = Math.min(Math.floor(samples / columns), Math.round(sampleRate * 0.09));
+  const levels = Array.from({ length: columns }, (_, column) => {
+    const midpoint = (column + 0.5) * samples / columns;
+    const start = Math.floor(midpoint - windowSize / 2);
     let squares = 0;
-    for (let i = start; i < end; i++) squares += (pcm.readInt16LE(i * 2) / 32768) ** 2;
-    return 10 * Math.log10(Math.max(1e-8, squares / (end - start)));
+    for (let i = start; i < start + windowSize; i++) squares += (pcm.readInt16LE(i * 2) / 32768) ** 2;
+    return Math.sqrt(squares / windowSize);
   });
-  const quietest = Math.min(...decibels);
-  const range = Math.max(1, Math.max(...decibels) - quietest);
-  const preview = decibels.map(level => Math.round(8 + 88 * (level - quietest) / range));
+  const loudest = Math.max(0.0001, ...levels);
+  const preview = levels.map(level => Math.round(6 + 90 * level / loudest));
   return { seconds: Math.floor(samples / sampleRate), preview };
 }
 
