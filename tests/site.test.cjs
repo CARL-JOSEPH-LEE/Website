@@ -33,11 +33,15 @@ test('Published assets, compression, caching and audio streaming', async t => {
     assert(!/<audio[^>]*\ssrc=/.test(html));
     const shareImages = manifest.files.filter(file => /^assets\/share-card\.[a-f0-9]{12}\.jpg$/.test(file));
     const imageFiles = manifest.files.filter(file => /\.(webp|png)$/.test(file));
-    let bytes = 0;
-    for (const file of imageFiles) bytes += (await fs.stat(path.join(outDir, file))).size;
-    // Allow the additional 3.6 KB original certificate QR without recompressing
-    // its small, high-contrast modules or changing its verification payload.
-    assert(bytes < 34000, `Image budget exceeded: ${bytes}`);
+    const coverBudgets = { turntable: 105 * 1024, 'turntable-mobile': 32 * 1024, 'night-sky': 30 * 1024 };
+    let uiBytes = 0;
+    for (const file of imageFiles) {
+      const size = (await fs.stat(path.join(outDir, file))).size;
+      const name = path.basename(file).split('.')[0];
+      if (Object.hasOwn(coverBudgets, name)) assert(size <= coverBudgets[name], `Cover exceeds budget: ${file}`);
+      else uiBytes += size;
+    }
+    assert(uiBytes < 34000, `Icons and certificate QR exceed budget: ${uiBytes}`);
     // Social crawlers fetch the large card; browsers do not request OG images
     // during page rendering, so it has a separate size allowance.
     assert.equal(shareImages.length, 1);
@@ -47,8 +51,7 @@ test('Published assets, compression, caching and audio streaming', async t => {
       assert.equal(image.status, 200);
       assert.equal(image.headers['content-type'], 'image/jpeg');
     }
-    // The avatar moved from an HTML style attribute to CSS for strict CSP.
-    // Its published CSS URL must follow the image's content hash as well.
+    // Stylesheet resources, including the local display face, use content hashes.
     const css = await fs.readFile(path.join(outDir, manifest.files.find(file => file.endsWith('.css'))), 'utf8');
     for (const [, ref] of css.matchAll(/url\(['"]?(assets\/[^)'"\s]+)['"]?\)/g)) {
       assert(manifest.files.includes(ref), `Missing CSS asset: ${ref}`);
@@ -99,7 +102,7 @@ test('Published assets, compression, caching and audio streaming', async t => {
     assert.equal(rules.get('/*')['cache-control'], undefined);
     assert.equal(rules.get('/')['cache-control'], 'no-cache');
     assert.equal(rules.get('/index.html')['cache-control'], 'no-cache');
-    for (const name of manifest.files.filter(name => /\.(js|css|webp|png)$/.test(name) || /^assets\/share-card\.[a-f0-9]{12}\.jpg$/.test(name))) {
+    for (const name of manifest.files.filter(name => /\.(js|css|webp|png|woff2)$/.test(name) || /^assets\/share-card\.[a-f0-9]{12}\.jpg$/.test(name))) {
       assert.equal(rules.get(`/${name}`)?.['cache-control'], 'public, max-age=31536000, immutable', name);
     }
     for (let track = 1; track <= 11; track++) {

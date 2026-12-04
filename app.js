@@ -20,7 +20,6 @@
     return arr[index];
   };
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
-  const rand = (a, b) => a + Math.random() * (b - a);
 
   // Storage can become unavailable after initialization (privacy mode/quota).
   const storage = {
@@ -41,67 +40,51 @@
 
   // ---------- interaction data ----------
   const IDEAS = [
-    { t: "夜市散步", s: "边走边聊，走累了就坐下来听歌。" },
-    { t: "咖啡馆坐一会儿", s: "你点你喜欢的，我负责认真听你说话。" },
-    { t: "书店 + 随手挑一本书", s: "翻到喜欢的句子就念给对方听。" },
-    { t: "海边 / 公园走走", s: "不打卡，只放松，享受自然之美。" },
-    { t: "小众展览 / 博物馆", s: "看不懂也没关系，吐槽也很可爱。" },
-    { t: "一局围棋", s: "输了的请一杯奶茶。赢了的也请😄" },
-    { t: "听歌交换：你一首我一首", s: "欣赏彼此欣赏的曲子。" },
+    { t: "各带一首歌去散步。", s: "走到下一个路口就交换耳机，听听对方挑了什么。" },
+    { t: "在书店交换一本书。", s: "各找一本会想推荐给对方的，翻到喜欢的那一页。" },
+    { t: "下一局围棋。", s: "带上棋盘，找张公园长椅，慢慢下。" },
+    { t: "去听一场现场演出。", s: "散场后，各挑一个最想回放的瞬间。" },
+    { t: "在夜市找一样没吃过的。", s: "一人选一家小摊，互相尝一口。" },
   ];
-
   const OPENERS = [
-    "我有个小问题：你更喜欢海边、书店还是夜市？",
-    "周末想不想一起走走？我带路，你带心情。",
-    "我想收一首你的私藏歌：你愿意分享吗？",
-    "你今天心情是什么颜色？我想听你讲。",
-    "如果我们去喝咖啡，你会点甜的还是苦的？",
+    "我想收一首你的私藏。最近哪首歌值得循环？",
+    "如果周末只能带一本书出门，你会拿哪本？",
+    "我最近在听拉威尔。你的歌单里藏着什么意外？",
+    "今天散步时，有没有什么东西让你停下来多看一眼？",
   ];
-
   const FUN_Q = [
-    { t: "如果我们现在就在同一座城市…", s: "你会选：咖啡 / 散步 / 书店？" },
-    { t: "你最吃哪种“被喜欢”的方式？", s: "被夸 / 被记住细节 / 被照顾情绪？" },
-    { t: "我想偷一个你的“幸福小习惯”", s: "比如：睡前歌单、散步路线、最爱的甜点？" },
-    { t: "给你一个超能力按钮", s: "按下去能立刻拥有：好心情 / 好运气 / 好睡眠，你选哪一个？" },
-    { t: "你觉得最理想的约会是怎样的？", s: "在家窝着 / 出门探索 / 或是其他？" },
-    { t: "你更喜欢怎样的聊天方式？", s: "深度谈心 / 轻松闲聊 / 亦或是互相调侃？" },
-    { t: "如果可以拥有一种超能力", s: "你希望是隐身 / 瞬间移动 / 还是读懂别人心思？" },
-    { t: "你最难忘的一首歌是哪首？", s: "它背后有什么特别的故事吗？" },
+    { t: "有哪首歌一响，你就知道是谁放的？", s: "可能是某个朋友，也可能是以前的自己。" },
+    { t: "如果只能留下一盘棋，你会留哪一盘？", s: "也可以是一局游戏。说说那个还记得的回合。" },
+    { t: "有哪个兴趣，是从一次偶然开始的？", s: "我想听的是你第一次碰到它的那天。" },
+    { t: "最近哪句话让你想抄下来？", s: "书里的、歌词里的，或者朋友随口说的都行。" },
+    { t: "晚上散步，你喜欢绕哪条路？", s: "描述一个地标，让我能想象那条街。" },
   ];
-
   const FUN_C = [
-    { t: "心动挑战：用一句话夸TA", s: "要求：不夸外貌，夸“气质/性格/细节”。" },
-    { t: "心动挑战：发给TA一首歌", s: "备注一句：‘这首歌让我想到你某个瞬间。’" },
-    { t: "心动挑战：问TA一个选择题", s: "‘奶茶 or 咖啡？夜景 or 书店？’" },
-    { t: "心动挑战：制造一个小期待", s: "‘下次见面我带一个小礼物，但你得先猜是什么。’" },
-    { t: "心动挑战：分享一个小秘密", s: "‘我有一个小秘密，只告诉你一个人。’" },
-    { t: "心动挑战：发送一张照片", s: "‘这张照片让我想起了你。’" },
-    { t: "心动挑战：一起听一首歌", s: "‘我们现在同时听这首歌，感受同步的心跳。’" },
-    { t: "心动挑战：写一封简短信件", s: "‘不需要很长，只需要真诚。’" },
+    { t: "互换一首九十年代的歌。", s: "只给歌名。听完再告诉对方为什么选它。" },
+    { t: "用五个字写今晚的天气。", s: "两个人各写一句，合起来读读看。" },
+    { t: "给今天拍一张封面。", s: "从相册挑一张照片，给它起个唱片名。" },
+    { t: "教对方一招。", s: "一道题的思路、一招棋，或者一个钢琴和弦。" },
   ];
 
-  // ---------- mood ----------
-  const moodMsg = {
-    sweet: "切到「甜 · 粉色」",
-    cool:  "切到「酷 · 紫夜」",
-    soft:  "切到「柔 · 蓝绿」",
+  // Keep the original values so returning visitors retain their palette.
+  const moods = {
+    ember: { name: "余烬橙", chrome: "#101011" },
+    sweet: { name: "玫瑰粉", chrome: "#161115" },
+    cool: { name: "紫夜", chrome: "#131219" },
+    soft: { name: "冰青", chrome: "#101617" },
   };
-  const moodThemeColors = { sweet: "#1b0614", cool: "#05051d", soft: "#02181b" };
-  const themeColorMeta = $('meta[name="theme-color"]');
-
   const moodButtons = $$("[data-mood-btn]");
   const setMood = (value, announce = true) => {
-    const m = Object.prototype.hasOwnProperty.call(moodMsg, value) ? value : "sweet";
-    document.documentElement.dataset.mood = m;
-    document.body.dataset.mood = m;
-    if (themeColorMeta) themeColorMeta.setAttribute("content", moodThemeColors[m]);
-    storage.setItem("mood", m);
-    const btns = moodButtons;
-    for (let i = 0; i < btns.length; i++) {
-      const b = btns[i];
-      b.setAttribute("aria-pressed", String(b.dataset.moodBtn === m));
+    const mood = Object.prototype.hasOwnProperty.call(moods, value) ? value : "ember";
+    document.documentElement.dataset.mood = mood;
+    document.body.dataset.mood = mood;
+    $('meta[name="theme-color"]').content = moods[mood].chrome;
+    for (const button of moodButtons) button.setAttribute("aria-pressed", String(button.dataset.moodBtn === mood));
+    if (announce) {
+      storage.setItem("mood", mood);
+      document.dispatchEvent(new Event("moodchange"));
+      toast(`已切换至${moods[mood].name}`);
     }
-    if (announce) toast(moodMsg[m]);
   };
 
   // ---------- clipboard ----------
@@ -142,18 +125,7 @@
     return copied;
   };
 
-  const detectFlexGap = () => {
-    const probe = document.createElement("div");
-    probe.className = "gapProbe";
-    probe.setAttribute("aria-hidden", "true");
-    probe.appendChild(document.createElement("i"));
-    probe.appendChild(document.createElement("i"));
-    document.body.appendChild(probe);
-    document.documentElement.classList.toggle("no-flex-gap", probe.scrollHeight !== 3);
-    probe.remove();
-  };
-
-  // ---------- falling hearts: compositor animations, viewport-sized budget ----------
+  // ---------- motion preferences ----------
   const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
   const finePointerQuery = window.matchMedia("(hover: hover) and (pointer: fine)");
   const constrainedDevice = !!((navigator.connection && navigator.connection.saveData)
@@ -169,61 +141,11 @@
       if (toggle) toggle.checked = enabled;
       if (announce) {
         storage.setItem("effects", enabled ? "on" : "off");
-        document.dispatchEvent(new Event("effectschange"));
         toast(enabled ? "装饰动效已开启" : "装饰动效已关闭，音乐频谱保留");
       }
     };
     apply(effectsEnabled);
     on(toggle, "change", () => apply(toggle.checked, true));
-  };
-
-  const createHearts = () => {
-    const layer = document.createElement("div");
-    layer.className = "heartsLayer";
-    layer.setAttribute("aria-hidden", "true");
-    document.body.appendChild(layer);
-    let resizeTimer = 0;
-    let pageActive = !document.hidden;
-
-    const sync = () => {
-      layer.classList.toggle("is-paused", !pageActive || !effectsEnabled);
-      if (!pageActive || !effectsEnabled) return;
-
-      const compact = !finePointerQuery.matches;
-      // Emoji layers cost physical pixels as well as nodes. A modest density
-      // retains the falling-heart field without dozens of full-rate GPU layers.
-      const pixelCost = Math.sqrt(Math.min(window.devicePixelRatio || 1, 3));
-      const density = window.innerWidth * window.innerHeight / (20000 * pixelCost);
-      const count = clamp(Math.round(density * (constrainedDevice ? 0.65 : 1)), compact ? 12 : 20, compact ? 24 : (constrainedDevice ? 36 : 56));
-      while (layer.childElementCount > count) layer.lastElementChild.remove();
-      const fragment = document.createDocumentFragment();
-      for (let i = layer.childElementCount; i < count; i++) {
-        const heart = document.createElement("span");
-        heart.className = "heartDrop";
-        heart.textContent = "❤️";
-        heart.style.left = `${rand(-5, 105).toFixed(2)}vw`;
-        heart.style.animationDuration = `${rand(9, 18).toFixed(2)}s`;
-        heart.style.animationDelay = `${rand(-18, 0).toFixed(2)}s`;
-        heart.style.setProperty("--scale", rand(0.7, 1.3).toFixed(2));
-        fragment.appendChild(heart);
-      }
-      layer.appendChild(fragment);
-    };
-
-    on(window, "resize", () => {
-      clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(sync, 160);
-    }, { passive: true });
-    on(document, "visibilitychange", () => { pageActive = !document.hidden; sync(); });
-    on(window, "pagehide", () => {
-      pageActive = false;
-      clearTimeout(resizeTimer);
-      sync();
-    });
-    on(window, "pageshow", () => { pageActive = !document.hidden; sync(); });
-    on(finePointerQuery, "change", sync);
-    on(document, "effectschange", sync);
-    sync();
   };
 
   // ---------- music: lazy audio, one bounded visual loop, cancellable playback ----------
@@ -232,10 +154,16 @@
     const toggleBtn = $("#musicToggle");
     const nextBtn = $("#nextTrack");
     const trackName = $("#trackName");
+    const trackArtist = $("#trackArtist");
+    const trackNumber = $("#trackIndex");
+    const queueButton = $("#queueButton");
+    const heroPlay = $("#heroPlay");
+    const heroPlayLabel = $("#heroPlayLabel");
     const hint = $("#musicHint");
     const progress = $("#progress");
     const seekTrack = $("#seekTrack");
     const trackTime = $("#trackTime");
+    const dockTime = $("#dockTime");
     const playlistDialog = $("#playlistDialog");
     const playlistShade = $("#playlistShade");
     const playlistList = $("#playlistList");
@@ -249,19 +177,53 @@
     const eqEl = $("#eq");
     if (!bgMusic || !toggleBtn || !dock) return;
 
-    // Read from the original ID3 tags offline: browsing the playlist needs no MP3 requests.
+    // Titles come from ID3. The offline RMS envelopes give the idle meter a
+    // track-specific preview without loading any audio (tools/track-preview.cjs).
     const TRACKS = [
-      {"title":"ENDLESS DREAM (エンドレス　ドリーマー)","artist":"shiki"},
-      {"title":"True Blue","artist":"dj TAKA"},
-      {"title":"1998","artist":"Binary Finary"},
-      {"title":"AIR","artist":"Link to you?"},
-      {"title":"C Sharp","artist":"The Quest"},
-      {"title":"Dead of Night","artist":"if found"},
-      {"title":"The Sound of Nature (Extended 2k20 Mix)","artist":"Talla 2XLC/Para X/Mario Lopez"},
-      {"title":"Sparkles","artist":"Tiësto"},
-      {"title":"Healing Dream","artist":"Sunday Club"},
-      {"title":"Destination Sunshine (Tiësto Power Mix)","artist":"Balearic Bill"},
-      {"title":"水の戯れ（ラヴェル） (水之嬉戏（拉威尔作曲）)","artist":"辻井伸行 (つじい のぶゆき)"},
+      {
+        title: "ENDLESS DREAM (エンドレス　ドリーマー)", artist: "shiki", seconds: 241,
+        preview: [92, 94, 92, 95, 95, 95, 95, 96, 96, 95, 95, 95, 95, 95, 95, 95, 93, 95, 95, 94, 95, 95, 95, 95, 95, 96, 84, 8],
+      },
+      {
+        title: "True Blue", artist: "dj TAKA", seconds: 300,
+        preview: [31, 33, 47, 53, 63, 73, 74, 86, 94, 94, 95, 95, 68, 68, 93, 94, 96, 96, 95, 96, 95, 96, 94, 59, 68, 42, 33, 8],
+      },
+      {
+        title: "1998", artist: "Binary Finary", seconds: 478,
+        preview: [8, 27, 23, 55, 89, 96, 90, 94, 94, 94, 93, 95, 95, 94, 92, 47, 33, 45, 83, 93, 96, 83, 91, 95, 93, 93, 94, 80],
+      },
+      {
+        title: "AIR", artist: "Link to you?", seconds: 267,
+        preview: [78, 90, 95, 94, 83, 95, 95, 95, 95, 93, 93, 95, 94, 94, 94, 95, 96, 96, 96, 96, 95, 95, 95, 94, 94, 93, 68, 8],
+      },
+      {
+        title: "C Sharp", artist: "The Quest", seconds: 458,
+        preview: [8, 54, 87, 88, 90, 92, 92, 79, 56, 52, 88, 96, 96, 94, 84, 78, 86, 89, 89, 83, 68, 94, 96, 96, 85, 85, 84, 64],
+      },
+      {
+        title: "Dead of Night", artist: "if found", seconds: 233,
+        preview: [62, 79, 90, 89, 86, 75, 87, 93, 96, 95, 96, 93, 30, 68, 78, 84, 86, 77, 74, 87, 92, 91, 96, 96, 92, 71, 74, 8],
+      },
+      {
+        title: "The Sound of Nature (Extended 2k20 Mix)", artist: "Talla 2XLC/Para X/Mario Lopez", seconds: 414,
+        preview: [10, 36, 75, 78, 89, 90, 85, 87, 82, 76, 45, 38, 61, 64, 53, 62, 89, 88, 87, 86, 87, 79, 93, 91, 96, 86, 52, 8],
+      },
+      {
+        title: "Sparkles", artist: "Tiësto", seconds: 483,
+        preview: [91, 91, 92, 96, 94, 96, 96, 27, 17, 8, 28, 66, 95, 95, 95, 94, 95, 96, 94, 18, 20, 54, 89, 96, 95, 95, 93, 80],
+      },
+      {
+        title: "Healing Dream", artist: "Sunday Club", seconds: 917,
+        preview: [8, 26, 34, 80, 93, 92, 94, 94, 95, 95, 90, 41, 56, 42, 83, 96, 87, 95, 95, 88, 77, 89, 92, 90, 90, 90, 81, 16],
+      },
+      {
+        title: "Destination Sunshine (Tiësto Power Mix)", artist: "Balearic Bill", seconds: 549,
+        preview: [68, 67, 70, 81, 91, 96, 95, 90, 92, 58, 24, 8, 64, 90, 91, 92, 91, 91, 91, 85, 50, 87, 91, 92, 92, 94, 94, 64],
+      },
+      {
+        title: "水の戯れ（ラヴェル） (水之嬉戏（拉威尔作曲）)", artist: "辻井伸行 (つじい のぶゆき)", seconds: 335,
+        preview: [16, 53, 48, 80, 64, 66, 80, 66, 50, 63, 71, 69, 70, 96, 65, 81, 78, 41, 55, 78, 84, 39, 48, 41, 59, 66, 62, 8],
+      },
     ];
     const TOTAL_TRACKS = TRACKS.length;
     const savedIndex = Number.parseInt(storage.getItem("trackIndex"), 10);
@@ -276,6 +238,7 @@
     let scrubbing = false;
     let playlistOpen = false;
     let nativeModal = false;
+    let playlistOpener = trackName;
     let fallbackSiblings = [];
     const playlistButtons = [];
     const mediaSession = "mediaSession" in navigator ? navigator.mediaSession : null;
@@ -382,6 +345,8 @@
     const setPlayingUI = playing => {
       document.body.classList.toggle("is-playing", playing);
       dock.classList.toggle("playing", playing);
+      heroPlay.setAttribute("aria-pressed", String(playing));
+      heroPlayLabel.textContent = playing ? "暂停私藏电台" : "播放私藏电台";
       if (iconPlay) iconPlay.style.display = playing ? "none" : "block";
       if (iconPause) iconPause.style.display = playing ? "block" : "none";
       toggleBtn.setAttribute("aria-label", playing ? "暂停音乐" : "播放音乐");
@@ -483,9 +448,6 @@
     let rmsAverage = 0;
     let glowEnergy = 0;
     let kick = 0;
-    let tiltX = 0;
-    let tiltY = 0;
-    let previousDockTransform = "";
 
     // One small, pixel-ratio-capped canvas replaces dozens of per-frame style
     // writes. Keep the HTML bars as a fallback if Canvas 2D is unavailable.
@@ -493,24 +455,18 @@
     let spectrumWidth = 0, spectrumHeight = 0, spectrumDpr = 0;
     let spectrumDirty = true;
     let canvasVisible = false;
-    const columnOrder = bars.map((_, i) => i < bars.length / 2 ? bars.length - 2 - i * 2 : (i - bars.length / 2) * 2 + 1);
-    const columnColors = columnOrder.map(band => `hsl(${315 - band / Math.max(1, bars.length - 1) * 135}, 100%, 65%)`);
-    const particles = Array.from({ length: 16 }, () => ({ x: 0, y: 0, vx: 0, vy: 0, life: 0 }));
-    let particleIndex = 0;
-    let lastSpectrumBeat = 0;
-    let spectrumGradients = [];
-    let floorGradient = null;
+    let meterVisible = !window.IntersectionObserver;
+    let spectrumInk = "";
+    let spectrumGradient = null;
     let segmentPattern = null;
     let spectrumFloor = 0, spectrumTravel = 0, spectrumStep = 0, spectrumBarWidth = 0;
     const columnPositions = new Float64Array(bars.length);
-    const particleColumns = [5, 11, 16, 22];
     const setSpectrumSize = (width, height) => {
       if (width === spectrumWidth && height === spectrumHeight) return;
       spectrumWidth = width; spectrumHeight = height; spectrumDirty = true;
     };
     const measureSpectrum = () => {
-      // A tilted dock changes getBoundingClientRect without changing the Canvas
-      // content box. Measure layout dimensions so the texture stays sharp.
+      // Use layout pixels so the backing store stays sharp at different zoom levels.
       const style = window.getComputedStyle(eqEl);
       setSpectrumSize(Number.parseFloat(style.width) || eqEl.clientWidth, Number.parseFloat(style.height) || eqEl.clientHeight);
     };
@@ -540,20 +496,18 @@
         spectrumCanvas.width = Math.max(1, Math.round(spectrumWidth * dpr));
         spectrumCanvas.height = Math.max(1, Math.round(spectrumHeight * dpr));
         spectrumContext.setTransform(dpr, 0, 0, dpr, 0, 0);
-        spectrumFloor = spectrumHeight - 6;
+        spectrumFloor = spectrumHeight - 3;
         spectrumTravel = spectrumFloor - 2;
         spectrumStep = spectrumWidth / bars.length;
         spectrumBarWidth = Math.max(1, spectrumStep - (spectrumWidth < 150 ? 1 : 1.8));
         for (let column = 0; column < bars.length; column++) {
           columnPositions[column] = column * spectrumStep + (spectrumStep - spectrumBarWidth) / 2;
         }
-        spectrumGradients = columnColors.map(color => {
-          const gradient = spectrumContext.createLinearGradient(0, spectrumHeight, 0, 0);
-          gradient.addColorStop(0, color); gradient.addColorStop(0.72, color); gradient.addColorStop(1, "#ffffff");
-          return gradient;
-        });
-        floorGradient = spectrumContext.createLinearGradient(0, 0, spectrumWidth, 0);
-        floorGradient.addColorStop(0, "#00e5ff"); floorGradient.addColorStop(0.5, "#ff36bb"); floorGradient.addColorStop(1, "#00e5ff");
+        spectrumInk = getComputedStyle(eqEl).getPropertyValue("--accent").trim() || "#ff663a";
+        spectrumGradient = spectrumContext.createLinearGradient(0, spectrumHeight, 0, 0);
+        spectrumGradient.addColorStop(0, spectrumInk);
+        spectrumGradient.addColorStop(0.7, spectrumInk);
+        spectrumGradient.addColorStop(1, "#f4f1e9");
         // Segment gaps are static. Rasterize one strip on resize, then reuse it
         // for every column instead of painting each tiny gap on every frame.
         const strip = document.createElement("canvas");
@@ -561,7 +515,7 @@
         const stripContext = strip.getContext("2d");
         segmentPattern = null;
         if (stripContext) {
-          stripContext.fillStyle = "#09091b";
+          stripContext.fillStyle = "#181818";
           for (let y = spectrumHeight - 9; y > 0; y -= 3.5) stripContext.fillRect(0, y, 1, 0.7);
           segmentPattern = spectrumContext.createPattern(strip, "repeat");
         }
@@ -570,7 +524,7 @@
       return true;
     };
 
-    const renderSpectrum = dt => {
+    const renderSpectrum = () => {
       if (!prepareSpectrum()) {
         for (let i = 0; i < bars.length; i++) {
           const value = `scaleY(${levels[i].toFixed(3)})`;
@@ -578,105 +532,29 @@
         }
         return;
       }
-      const ctx = spectrumContext, w = spectrumWidth, h = spectrumHeight;
-      const floor = spectrumFloor, travel = spectrumTravel, step = spectrumStep, barWidth = spectrumBarWidth;
-      const decorativeMotion = effectsEnabled && !motionQuery.matches;
-      ctx.clearRect(0, 0, w, h);
-      ctx.fillStyle = floorGradient;
-      ctx.globalAlpha = glowEnergy * 0.12;
-      ctx.fillRect(0, h * 0.48, w, h * 0.52);
-
-      // The expanding arcs are driven by detected onsets, never a timer.
-      if (decorativeMotion && kick > 0.02) {
-        ctx.strokeStyle = floorGradient;
-        ctx.globalAlpha = kick * 0.65;
-        ctx.lineWidth = 1.2;
-        ctx.beginPath();
-        ctx.ellipse(w / 2, floor, w * (0.1 + (1 - kick) * 0.5), travel * (0.25 + (1 - kick) * 0.85), 0, Math.PI, Math.PI * 2);
-        ctx.stroke();
-      }
-      if (decorativeMotion && lastBeat !== lastSpectrumBeat && kick > 0.1) {
-        lastSpectrumBeat = lastBeat;
-        for (const column of particleColumns) {
-          const band = columnOrder[Math.min(column, bars.length - 1)];
-          if (levels[band] < 0.18) continue;
-          const particle = particles[particleIndex++ % particles.length];
-          particle.x = (column + 0.5) * step; particle.y = floor - levels[band] * travel;
-          particle.vx = (column - bars.length / 2) * 0.0014; particle.vy = -0.035;
-          particle.life = 1;
-        }
-      }
-      for (let column = 0; column < bars.length; column++) {
-        const band = columnOrder[column], x = columnPositions[column];
-        const top = floor - levels[band] * travel;
-        ctx.fillStyle = columnColors[column];
-        ctx.globalAlpha = 0.17;
-        ctx.fillRect(x, floor - echoes[band] * travel, barWidth, echoes[band] * travel);
-        ctx.globalAlpha = 0.16 + kick * 0.1;
-        ctx.fillRect(x - 1.4, top - 0.5, barWidth + 2.8, floor - top + 1);
-        ctx.globalAlpha = 0.92;
-        ctx.fillStyle = spectrumGradients[column];
-        ctx.fillRect(x, top, barWidth, Math.max(1, floor - top));
-        ctx.globalAlpha = 0.34;
+      const ctx = spectrumContext;
+      const floor = spectrumFloor;
+      ctx.clearRect(0, 0, spectrumWidth, spectrumHeight);
+      for (let column = 0; column < levels.length; column++) {
+        const x = columnPositions[column];
+        const height = levels[column] * spectrumTravel;
+        const top = floor - height;
+        ctx.globalAlpha = 0.18;
+        ctx.fillStyle = spectrumInk;
+        ctx.fillRect(x, floor - echoes[column] * spectrumTravel, spectrumBarWidth, echoes[column] * spectrumTravel);
+        ctx.globalAlpha = 1;
+        ctx.fillStyle = spectrumGradient;
+        ctx.fillRect(x, top, spectrumBarWidth, Math.max(1, height));
         if (segmentPattern) {
           ctx.fillStyle = segmentPattern;
-          ctx.fillRect(x, top + 1, barWidth, Math.max(0, floor - top - 1));
-        } else {
-          ctx.fillStyle = "#09091b";
-          for (let y = floor - 3; y > top + 1; y -= 3.5) ctx.fillRect(x, y, barWidth, 0.7);
+          ctx.globalAlpha = 0.52;
+          ctx.fillRect(x, top, spectrumBarWidth, height);
         }
-        ctx.globalAlpha = 0.95;
-        ctx.fillStyle = "#e9fbff";
-        ctx.fillRect(x, floor - peaks[band] * travel - 1.2, barWidth, 1.1);
-        ctx.globalAlpha = 0.2;
-        ctx.fillStyle = columnColors[column];
-        ctx.fillRect(x, floor + 2, barWidth, levels[band] * 4);
+        ctx.globalAlpha = 0.9;
+        ctx.fillStyle = "#f4f1e9";
+        ctx.fillRect(x, floor - peaks[column] * spectrumTravel - 1, spectrumBarWidth, 1);
       }
-      // Smooth the real band envelope into a neon ribbon without blur filters
-      // or extra DOM layers. Midpoints preserve peaks while softening corners.
-      ctx.beginPath();
-      let ridgeX = 0, ridgeY = 0;
-      for (let column = 0; column < bars.length; column++) {
-        const x = (column + 0.5) * step, y = floor - levels[columnOrder[column]] * travel;
-        if (!column) ctx.moveTo(x, y);
-        else ctx.quadraticCurveTo(ridgeX, ridgeY, (ridgeX + x) / 2, (ridgeY + y) / 2);
-        ridgeX = x; ridgeY = y;
-      }
-      ctx.lineTo(ridgeX, ridgeY);
-      ctx.strokeStyle = floorGradient; ctx.lineWidth = 3; ctx.globalAlpha = 0.2; ctx.stroke();
-      ctx.strokeStyle = "#edffff"; ctx.lineWidth = 0.8; ctx.globalAlpha = 0.72; ctx.stroke();
-      let particlePaintReady = false;
-      for (const particle of particles) {
-        if (particle.life <= 0) continue;
-        if (!decorativeMotion) { particle.life = 0; continue; }
-        // Particle colors and stroke width are identical. Set them once per
-        // batch, retaining each particle's own opacity and original draw order.
-        if (!particlePaintReady) {
-          ctx.strokeStyle = floorGradient; ctx.lineWidth = 0.8; ctx.fillStyle = "#f3fdff";
-          particlePaintReady = true;
-        }
-        particle.life = Math.max(0, particle.life - dt / 340);
-        particle.x += particle.vx * dt; particle.y += particle.vy * dt; particle.vy += dt * 0.00006;
-        ctx.beginPath();
-        ctx.moveTo(particle.x - particle.vx * 32, particle.y - particle.vy * 32);
-        ctx.lineTo(particle.x, particle.y);
-        ctx.globalAlpha = particle.life * 0.45; ctx.stroke();
-        ctx.globalAlpha = particle.life * 0.85;
-        ctx.fillRect(particle.x, particle.y, 1.4, 1.4);
-      }
-      ctx.globalAlpha = 0.3 + kick * 0.45; ctx.fillStyle = floorGradient;
-      ctx.fillRect(0, floor + 0.5, w, 0.8);
       ctx.globalAlpha = 1;
-    };
-    const renderDockTransform = () => {
-      const transform = tiltX || tiltY
-        ? `translateX(-50%) perspective(900px) rotateX(${tiltX.toFixed(2)}deg) rotateY(${tiltY.toFixed(2)}deg)`
-        : "";
-      if (transform === previousDockTransform) return;
-      // Only a pointer gesture moves this large layer. Beat motion stays local
-      // to the play button and spectrum instead of rescaling the whole dock.
-      dock.style.transform = transform;
-      previousDockTransform = transform;
     };
 
     const currentDuration = () => sourceIndex === idx && !bgMusic.error && Number.isFinite(bgMusic.duration) && bgMusic.duration > 0 ? bgMusic.duration : 0;
@@ -693,8 +571,13 @@
       }
     };
     const paintTime = (position, duration) => {
-      const timeText = `${formatTime(position)} / ${duration > 0 ? formatTime(duration) : "--:--"}`;
-      if (trackTime && previousTimeText !== timeText) { trackTime.textContent = timeText; previousTimeText = timeText; }
+      const elapsed = formatTime(position);
+      const timeText = `${elapsed} / ${formatTime(duration || TRACKS[idx - 1].seconds)}`;
+      if (previousTimeText !== timeText) {
+        trackTime.textContent = timeText;
+        dockTime.textContent = elapsed;
+        previousTimeText = timeText;
+      }
       const seekText = duration > 0 ? timeText : "播放音乐后可调整进度";
       if (seekTrack && previousSeekText !== seekText) { seekTrack.setAttribute("aria-valuetext", seekText); previousSeekText = seekText; }
     };
@@ -772,8 +655,6 @@
       if (eqEl) eqEl.classList.remove("is-canvas");
       canvasVisible = false;
       if (spectrumContext) spectrumContext.clearRect(0, 0, spectrumWidth, spectrumHeight);
-      for (const particle of particles) particle.life = 0;
-      lastSpectrumBeat = 0;
       for (let i = 0; i < bars.length; i++) {
         if (previousBars[i]) bars[i].style.removeProperty("transform");
         levels[i] = REST_LEVEL;
@@ -786,7 +667,7 @@
 
     // The local spectrum remains responsive in both motion modes; large-area
     // motion is disabled when reduced motion is requested.
-    const canVisualize = () => pageActive && !bgMusic.paused && !bgMusic.ended && !buffering && audioCtx && audioCtx.state === "running" && analyser && freq && bars.length;
+    const canVisualize = () => pageActive && meterVisible && !bgMusic.paused && !bgMusic.ended && !buffering && audioCtx && audioCtx.state === "running" && analyser && freq && bars.length;
     const visualFrame = time => {
       vizRAF = 0;
       if (!canVisualize()) { stopViz(); return; }
@@ -812,9 +693,6 @@
     };
     const draw = ts => {
       if (!canVisualize()) { stopViz(); return; }
-      // Some legacy MQL wrappers update matches without delivering change.
-      // Clear an existing tilt once; ordinary spectrum frames never move dock.
-      if ((tiltX || tiltY) && !canTilt()) resetTilt();
       const frameInterval = motionQuery.matches || constrainedDevice || !finePointerQuery.matches ? 1000 / 30 : 1000 / 60;
       const elapsed = lastFrame ? ts - lastFrame : frameInterval;
       const reducedMotion = motionQuery.matches;
@@ -873,12 +751,12 @@
       // cap their paint-triggering writes at 25 Hz instead of every display frame.
       if (ts - lastAccentFrame >= 40) {
         lastAccentFrame = ts;
-        const energy = (effectsEnabled ? glowEnergy * (reducedMotion ? 0.65 : 1) : 0).toFixed(2);
-        const pulse = effectsEnabled && kick ? kick.toFixed(2) : "0";
+        const energy = (effectsEnabled && !reducedMotion ? glowEnergy : 0).toFixed(2);
+        const pulse = effectsEnabled && !reducedMotion && kick ? kick.toFixed(2) : "0";
         if (energy !== previousEnergy) { toggleBtn.style.setProperty("--energy", energy); previousEnergy = energy; }
         if (pulse !== previousKick) { toggleBtn.style.setProperty("--kick", pulse); previousKick = pulse; }
       }
-      renderSpectrum(dt);
+      renderSpectrum();
     };
 
     const syncViz = () => {
@@ -898,7 +776,7 @@
         operation++;
         bgMusic.pause();
         setPlayingUI(false);
-        setHint("音乐：已中断，点 ▶ 继续");
+        setHint("已中断，点播放继续");
       }
     };
 
@@ -911,7 +789,7 @@
       if (audioCtx) void audioCtx.suspend().catch(() => {});
       setPlayingUI(false);
       stopViz(true);
-      setHint("音乐：暂时无法播放，请重试");
+      setHint("播放出错，请重试");
       toast("这首音乐暂时无法播放，请重试或切换下一首");
     };
 
@@ -927,7 +805,7 @@
       failed = false;
       interrupted = false;
       buffering = false;
-      setHint("音乐：加载中…");
+      setHint("加载中…");
       setPlayingUI(true);
       if (sourceIndex !== idx || bgMusic.error) {
         sourceIndex = idx;
@@ -940,7 +818,7 @@
         const started = bgMusic.play();
         await Promise.all([ready, started]);
         if (request !== operation || !wantsPlayback) return;
-        setHint("音乐：正在播放");
+        setHint("正在播放");
         syncViz();
       } catch {
         // load()/pause()/rapid next clicks may abort an obsolete play promise.
@@ -956,7 +834,7 @@
       setPlayingUI(false);
       stopViz();
       updateProgress();
-      setHint("音乐：已暂停");
+      setHint("已暂停");
     };
 
     const syncPlaylistSelection = () => {
@@ -985,8 +863,11 @@
       scrubbing = false;
       buffering = false;
       storage.setItem("trackIndex", String(idx));
+      const track = TRACKS[idx - 1];
+      trackArtist.textContent = track.artist;
+      for (let i = 0; i < bars.length; i++) bars[i].style.setProperty("--preview-height", track.preview[i] / 100);
+      trackNumber.textContent = `${String(idx).padStart(2, "0")} / ${TOTAL_TRACKS}`;
       if (trackName) {
-        const track = TRACKS[idx - 1];
         trackName.textContent = track.title;
         trackName.title = `${track.title} — ${track.artist} · 打开歌单与播放设置`;
         trackName.setAttribute("aria-label", `${track.title}，打开歌单与播放设置`);
@@ -995,7 +876,7 @@
       updateProgress();
       syncMediaPosition();
       setPlayingUI(false);
-      setHint("音乐：点 ▶ 开始");
+      setHint("待播放");
       if (autoplay) void play();
     };
 
@@ -1006,7 +887,8 @@
     const finishPlaylist = () => {
       if (!playlistOpen) return;
       playlistOpen = false;
-      if (trackName) trackName.setAttribute("aria-expanded", "false");
+      trackName.setAttribute("aria-expanded", "false");
+      queueButton.setAttribute("aria-expanded", "false");
       document.documentElement.classList.remove("playlist-open");
       playlistDialog.removeAttribute("data-open");
       if (playlistShade) playlistShade.hidden = true;
@@ -1019,20 +901,22 @@
       }
       fallbackSiblings = [];
       nativeModal = false;
-      focusControl(trackName, true);
+      focusControl(playlistOpener, true);
     };
     const closePlaylist = () => {
       if (!playlistOpen) return;
       if (nativeModal && playlistDialog.open && typeof playlistDialog.close === "function") playlistDialog.close();
       finishPlaylist();
     };
-    const openPlaylist = () => {
+    const openPlaylist = event => {
       if (!playlistDialog || playlistOpen) return;
+      playlistOpener = event.currentTarget;
       playlistOpen = true;
       nativeModal = false;
       playlistDialog.setAttribute("role", "dialog");
       playlistDialog.setAttribute("aria-modal", "true");
-      if (trackName) trackName.setAttribute("aria-expanded", "true");
+      trackName.setAttribute("aria-expanded", "true");
+      queueButton.setAttribute("aria-expanded", "true");
       document.documentElement.classList.add("playlist-open");
       updateProgress();
       if (typeof playlistDialog.showModal === "function") {
@@ -1062,7 +946,19 @@
         button.type = "button";
         button.className = "playlistTrack";
         const track = TRACKS[number - 1];
-        button.textContent = track.title;
+        const position = document.createElement("span");
+        position.className = "listNumber";
+        position.textContent = String(number).padStart(2, "0");
+        position.setAttribute("aria-hidden", "true");
+        const info = document.createElement("span");
+        const title = document.createElement("span");
+        title.className = "listTitle";
+        title.textContent = track.title;
+        const artist = document.createElement("span");
+        artist.className = "listArtist";
+        artist.textContent = track.artist;
+        info.append(title, artist);
+        button.append(position, info);
         button.title = `${track.title} — ${track.artist}`;
         on(button, "click", () => {
           if (number !== idx) setTrack(number, true);
@@ -1075,6 +971,7 @@
       playlistList.appendChild(fragment);
     }
     on(trackName, "click", openPlaylist);
+    on(queueButton, "click", openPlaylist);
     on(closePlaylistBtn, "click", closePlaylist);
     on(playlistShade, "click", closePlaylist);
     on(playlistDialog, "cancel", event => { event.preventDefault(); closePlaylist(); });
@@ -1122,8 +1019,13 @@
       }
     }
 
-    on(toggleBtn, "click", () => { if (wantsPlayback || !bgMusic.paused) pause(); else void play(); });
-    on(nextBtn, "click", () => { setTrack(idx + 1, true); toast("🎧 下一首"); });
+    const togglePlayback = () => {
+      if (wantsPlayback || !bgMusic.paused) pause();
+      else void play();
+    };
+    on(toggleBtn, "click", togglePlayback);
+    on(heroPlay, "click", togglePlayback);
+    on(nextBtn, "click", () => { setTrack(idx + 1, true); });
     on(bgMusic, "play", () => {
       if (bgMusic.paused) return;
       wantsPlayback = true;
@@ -1133,7 +1035,7 @@
     on(bgMusic, "playing", () => {
       if (bgMusic.paused) return;
       buffering = false;
-      setHint("音乐：正在播放");
+      setHint("正在播放");
       syncViz();
     });
     on(bgMusic, "pause", () => {
@@ -1147,12 +1049,12 @@
       updateProgress();
       syncMediaPosition();
       if (audioCtx) void audioCtx.suspend().catch(() => {});
-      if (!failed && !naturalEnd) setHint(interrupted ? "音乐：已中断，点 ▶ 继续" : "音乐：已暂停");
+      if (!failed && !naturalEnd) setHint(interrupted ? "已中断，点播放继续" : "已暂停");
     });
     on(bgMusic, "waiting", () => {
       if (!wantsPlayback) return;
       buffering = true;
-      setHint("音乐：缓冲中…");
+      setHint("缓冲中…");
       stopViz();
     });
     on(bgMusic, "timeupdate", () => { updateProgress(); syncMediaPosition(false); });
@@ -1169,56 +1071,25 @@
       if (bgMusic.error && sourceIndex === idx) failPlayback();
     });
 
-    // Tilt reads its bounds once on entry, then coalesces pointer writes per frame.
-    let tiltRAF = 0;
-    let bounds = null;
-    let pointerX = 0;
-    let pointerY = 0;
-    const canTilt = () => pageActive && effectsEnabled && finePointerQuery.matches && !constrainedDevice && !motionQuery.matches;
-    const resetTilt = () => {
-      cancelAnimationFrame(tiltRAF);
-      tiltRAF = 0;
-      bounds = null;
-      tiltX = tiltY = 0;
-      renderDockTransform();
-    };
-    on(dock, "pointerenter", e => {
-      if (canTilt() && e.pointerType !== "touch") bounds = dock.getBoundingClientRect();
-    }, { passive: true });
-    on(dock, "pointermove", e => {
-      if (!canTilt() || e.pointerType === "touch") {
-        if (tiltX || tiltY) resetTilt();
-        return;
-      }
-      if (!bounds) bounds = dock.getBoundingClientRect();
-      pointerX = e.clientX;
-      pointerY = e.clientY;
-      if (tiltRAF) return;
-      tiltRAF = requestAnimationFrame(() => {
-        tiltRAF = 0;
-        if (!bounds || !canTilt()) return;
-        const px = clamp((pointerX - bounds.left) / bounds.width - 0.5, -0.5, 0.5);
-        const py = clamp((pointerY - bounds.top) / bounds.height - 0.5, -0.5, 0.5);
-        tiltX = -py * 10;
-        tiltY = px * 12;
-        renderDockTransform();
+    if (window.IntersectionObserver && eqEl) {
+      const observer = new IntersectionObserver(entries => {
+        meterVisible = entries[entries.length - 1].isIntersecting;
+        syncViz();
       });
-    }, { passive: true });
-    on(dock, "pointerleave", resetTilt);
-    on(dock, "pointercancel", resetTilt);
-    on(window, "blur", resetTilt);
-    on(window, "resize", resetTilt, { passive: true });
-    on(finePointerQuery, "change", resetTilt);
-    on(motionQuery, "change", () => { stopViz(); resetTilt(); syncViz(); });
-    on(document, "effectschange", resetTilt);
+      observer.observe(eqEl);
+    }
+    on(document, "moodchange", () => {
+      spectrumDirty = true;
+      if (hasSpectrum && pageActive && meterVisible && bgMusic.paused) renderSpectrum();
+    });
+    on(motionQuery, "change", () => { stopViz(); syncViz(); });
     on(document, "visibilitychange", () => {
       pageActive = !document.hidden;
       scrubbing = false;
-      resetTilt();
       updateProgress();
       syncViz();
     });
-    on(window, "pagehide", () => { pageActive = false; scrubbing = false; resetTilt(); stopViz(); });
+    on(window, "pagehide", () => { pageActive = false; scrubbing = false; stopViz(); });
     on(window, "pageshow", () => { pageActive = !document.hidden; updateProgress(); syncViz(); });
 
     setTrack(idx);
@@ -1226,54 +1097,25 @@
 
   // ---------- init ----------
   const init = () => {
-    // Links are in HTML so they are visible and usable before JavaScript runs.
-    detectFlexGap();
     setupEffects();
-
-    const moodBtns = moodButtons;
-    for (let i = 0; i < moodBtns.length; i++) {
-      const b = moodBtns[i];
-      on(b, "click", () => setMood(b.dataset.moodBtn));
-    }
+    for (const button of moodButtons) on(button, "click", () => setMood(button.dataset.moodBtn));
     setMood(storage.getItem("mood"), false);
-    createHearts();
 
-    on($("#ideaBtn"), "click", () => {
-      const it = pick(IDEAS);
-      const ideaTitle = $("#ideaTitle");
-      const ideaSub = $("#ideaSub");
-      if (ideaTitle) ideaTitle.textContent = it.t;
-      if (ideaSub) ideaSub.textContent = it.s;
-      toast("💡 灵感已刷新");
-    });
-
-    on($("#copyLineBtn"), "click", async () => {
-      const line = pick(OPENERS);
-      if (await copyText(line)) toast("已复制：去发给TA");
-    });
-
-    const funTitle = $("#funTitle");
-    const funSub = $("#funSub");
-    let funState = { t: (funTitle && funTitle.textContent) || "", s: (funSub && funSub.textContent) || "" };
-
-    const setFun = (it) => {
-      funState = it;
-      if (funTitle) funTitle.textContent = it.t;
-      if (funSub) funSub.textContent = it.s;
+    const promptTitle = $("#promptTitle");
+    const promptNote = $("#promptNote");
+    const showPrompt = choices => {
+      const prompt = pick(choices);
+      promptTitle.textContent = prompt.t;
+      promptNote.textContent = prompt.s;
     };
-
-    on($("#funQBtn"), "click", () => {
-      setFun(pick(FUN_Q));
-      toast("🎲 抽到了一个问题");
-    });
-    on($("#funCBtn"), "click", () => {
-      setFun(pick(FUN_C));
-      toast("🪄 任务已发放");
-    });
-
+    on($("#ideaBtn"), "click", () => showPrompt(IDEAS));
+    on($("#funQBtn"), "click", () => showPrompt(FUN_Q));
+    on($("#funCBtn"), "click", () => showPrompt(FUN_C));
     on($("#funCopyBtn"), "click", async () => {
-      if (!funState.t) { toast("先抽一个问题或挑战吧"); return; }
-      if (await copyText(`${funState.t}\n${funState.s}`)) toast("已复制：去发给TA");
+      if (await copyText(`${promptTitle.textContent}\n${promptNote.textContent}`)) toast("已复制话题卡");
+    });
+    on($("#copyLineBtn"), "click", async () => {
+      if (await copyText(pick(OPENERS))) toast("已复制开场白");
     });
 
     createMusic();
