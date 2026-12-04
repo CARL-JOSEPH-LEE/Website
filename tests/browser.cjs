@@ -83,13 +83,13 @@ function instrument({ slowRAF = false } = {}) {
       assert.equal(audioRequests.length, 0);
       assert.deepEqual(await page.evaluate(() => [document.querySelector('audio').getAttribute('src'), window.__audioContexts.length, window.__activeFrames.size]), [null, 0, 0]);
       assert.equal(await page.locator('.linkCard').count(), 11);
-      assert.equal(await page.locator('#eq').getAttribute('data-state'), 'idle');
+      assert.equal(await page.locator('.heartsLayer').getAttribute('aria-hidden'), 'true');
       assert.equal(await page.locator('#seekTrack').isDisabled(), true);
       assert(await page.locator('#toast').evaluate(el => !el.classList.contains('show')));
-      assert(await page.locator('.heroArt img').evaluate(image => image.complete && image.naturalWidth > 0));
+      assert(await page.locator('.ico img').evaluateAll(imgs => imgs.every(i => i.complete && i.naturalWidth > 0)));
     });
     await check('All themes update selection and survive reload', async () => {
-      for (const mood of ['cool', 'soft', 'sweet', 'ember']) {
+      for (const mood of ['cool', 'soft', 'sweet']) {
         await page.locator(`[data-mood-btn="${mood}"]`).click();
         assert.equal(await page.locator('body').getAttribute('data-mood'), mood);
         assert.equal(await page.locator('[aria-pressed="true"][data-mood-btn]').getAttribute('data-mood-btn'), mood);
@@ -100,17 +100,17 @@ function instrument({ slowRAF = false } = {}) {
       assert.equal(await page.locator('[aria-pressed="true"][data-mood-btn]').getAttribute('data-mood-btn'), 'cool');
     });
     await check('Ideas, questions, challenges and clipboard success/fallback', async () => {
-      const openingCard = await page.locator('#promptTitle').textContent();
       await buttonClick('#ideaBtn');
-      assert.notEqual(await page.locator('#promptTitle').textContent(), openingCard);
+      assert((await page.locator('#ideaTitle').textContent()).length > 0);
+      await buttonClick('#funCopyBtn');
+      assert.equal(await page.locator('#toast').textContent(), '先抽一个问题或挑战吧');
       await buttonClick('#funQBtn');
-      const question = await page.locator('#promptTitle').textContent();
+      assert((await page.locator('#funTitle').textContent()).length > 0);
       await buttonClick('#funCBtn');
-      const challenge = await page.locator('#promptTitle').textContent();
-      assert(challenge && challenge !== question);
+      assert((await page.locator('#funTitle').textContent()).startsWith('心动挑战'));
       await page.evaluate(() => { Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async text => { window.__copied = text; } } }); });
       await buttonClick('#funCopyBtn');
-      assert((await page.evaluate(() => window.__copied)).startsWith(challenge));
+      assert((await page.evaluate(() => window.__copied)).includes('心动挑战'));
       await buttonClick('#copyLineBtn');
       assert((await page.evaluate(() => window.__copied)).length > 0);
       await page.evaluate(() => {
@@ -146,7 +146,7 @@ function instrument({ slowRAF = false } = {}) {
         const button = document.querySelector('#funCopyBtn');
         button.focus();
         const range = document.createRange();
-        range.selectNodeContents(document.querySelector('#promptTitle'));
+        range.selectNodeContents(document.querySelector('#funTitle'));
         const selection = window.getSelection();
         selection.removeAllRanges(); selection.addRange(range);
         const state = { selected: selection.toString(), scrollY: window.scrollY };
@@ -155,7 +155,7 @@ function instrument({ slowRAF = false } = {}) {
       });
       await p.waitForFunction(() => !!window.__legacyCopied);
       const copied = await p.evaluate(() => window.__legacyCopied);
-      assert.equal(copied.value, before.selected + '\n' + await p.locator('#promptNote').textContent());
+      assert(copied.value.includes('心动挑战') && copied.value.includes('\n'));
       assert.equal(copied.readonly, true);
       assert.equal(copied.selected, copied.value.length);
       assert.equal(await p.evaluate(() => document.activeElement.id), 'funCopyBtn');
@@ -169,7 +169,7 @@ function instrument({ slowRAF = false } = {}) {
       await p.locator('#copyLineBtn').click();
       await p.waitForFunction(() => !!window.__legacyCopied);
       assert((await p.evaluate(() => window.__legacyCopied.value)).length > 0);
-      assert.equal(await p.locator('#toast').textContent(), '已复制开场白');
+      assert.equal(await p.locator('#toast').textContent(), '已复制：去发给TA');
       assert.equal(await p.locator('textarea').count(), 0);
       assert.deepEqual(localErrors, []);
       await legacyCopy.close();
@@ -214,23 +214,35 @@ function instrument({ slowRAF = false } = {}) {
       assert.equal(await page.locator('#eq').getAttribute('data-state'), 'frozen');
       assert.deepEqual(await page.locator('#eq i').evaluateAll(bars => bars.map(el => el.style.transform)), frozen.bars);
       assert.equal(await page.locator('.eqCanvas').evaluate(el => el.toDataURL()), frozen.image);
-      assert.equal(await page.locator('.miniDisc').evaluate(el => getComputedStyle(el).animationPlayState), 'paused');
+      assert.equal(await page.locator('#musicToggle').evaluate(el => getComputedStyle(el, '::before').animationPlayState), 'paused');
     });
-    await check('Music and the sticky transport follow scrolling on mobile', async () => {
-      const mobile = await newContext({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
-      await mobile.addInitScript(instrument);
-      const p = await mobile.newPage();
+    await check('Music, spectrum, falling hearts and player glow keep animating throughout scrolling', async () => {
+      const scrolling = await newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true });
+      await scrolling.addInitScript(instrument);
+      const p = await scrolling.newPage();
       await p.goto(`${origin}/index.html`);
-      await p.locator('#heroPlay').click();
-      await p.waitForFunction(() => !document.querySelector('audio').paused && window.__analysisReads > 2);
-      await p.locator('a[href="#links"]').click();
-      await p.waitForFunction(() => Math.abs(document.querySelector('#musicDock').getBoundingClientRect().top) < 2);
-      const reads = await p.evaluate(() => window.__analysisReads);
-      await p.waitForFunction(previous => window.__analysisReads > previous + 2, reads);
       await p.locator('#musicToggle').click();
-      assert.equal(await p.locator('#eq').getAttribute('data-state'), 'frozen');
+      await p.waitForFunction(() => window.__analysisReads > 2 && !document.querySelector('audio').paused);
+      await p.mouse.move(180, 400);
+      await p.mouse.wheel(0, 120);
+      await p.waitForFunction(() => window.scrollY > 0);
+      const before = await p.evaluate(() => ({ reads: window.__analysisReads, position: document.querySelector('audio').currentTime, y: window.scrollY, heart: getComputedStyle(document.querySelector('.heartDrop')).transform, orbit: getComputedStyle(document.querySelector('#musicToggle'), '::before').transform }));
+      for (let i = 0; i < 4; i++) {
+        await p.mouse.wheel(0, 100);
+        await p.waitForTimeout(75);
+      }
+      const during = await p.evaluate(() => ({ reads: window.__analysisReads, position: document.querySelector('audio').currentTime, paused: document.querySelector('audio').paused, y: window.scrollY, frames: window.__activeFrames.size, clocks: window.__activeVisualTimers.size, hearts: getComputedStyle(document.querySelector('.heartDrop')).animationPlayState, heart: getComputedStyle(document.querySelector('.heartDrop')).transform, orbit: getComputedStyle(document.querySelector('#musicToggle'), '::before').transform, orbitState: getComputedStyle(document.querySelector('#musicToggle'), '::before').animationPlayState, state: document.querySelector('#eq').dataset.state }));
+      assert(during.y > before.y, 'the wheel must actually scroll the document');
+      assert(during.reads > before.reads + 2, 'the real spectrum must continue sampling during scrolling');
+      assert.equal(during.paused, false);
+      assert(during.position > before.position + .15, 'music must keep advancing while effects animate');
+      assert.deepEqual([during.frames, during.clocks, during.hearts, during.orbitState, during.state], [1, 1, 'running', 'running', 'active']);
+      assert.notEqual(during.heart, before.heart, 'falling hearts must visibly move while scrolling');
+      assert.notEqual(during.orbit, before.orbit, 'the play-button halo must keep rotating while scrolling');
+      assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > window.innerWidth), false);
+      await p.locator('#musicToggle').click();
       assert.deepEqual(await p.evaluate(() => [window.__activeFrames.size, window.__activeVisualTimers.size]), [0, 0]);
-      await mobile.close();
+      await scrolling.close();
     });
     await check('Interrupted audio stops visual work and resumes with one click', async () => {
       await buttonClick('#musicToggle');
@@ -255,7 +267,7 @@ function instrument({ slowRAF = false } = {}) {
       await buttonClick('#musicToggle');
     });
     await check('Random actions never repeat the immediately preceding result', async () => {
-      for (const [button, result] of [['#ideaBtn', '#promptTitle'], ['#funQBtn', '#promptTitle'], ['#funCBtn', '#promptTitle']]) {
+      for (const [button, result] of [['#ideaBtn', '#ideaTitle'], ['#funQBtn', '#funTitle'], ['#funCBtn', '#funTitle']]) {
         let previous = '';
         for (let i = 0; i < 20; i++) {
           await buttonClick(button);
@@ -265,22 +277,36 @@ function instrument({ slowRAF = false } = {}) {
         }
       }
     });
-    await check('Reduced motion keeps the spectrum and stops decorative motion', async () => {
+    await check('Reduced motion preserves requested falling hearts and spectrum, without dock tilt', async () => {
       await buttonClick('#musicToggle');
       await playing();
       await page.emulateMedia({ reducedMotion: 'reduce' });
-      assert.equal(await page.locator('.miniDisc').evaluate(el => getComputedStyle(el).animationName), 'none');
-      const reads = await page.evaluate(() => window.__analysisReads);
-      await page.waitForFunction(previous => window.__analysisReads > previous + 2, reads);
+      await page.waitForTimeout(150);
       assert.equal(await page.evaluate(() => window.__activeFrames.size), 1);
+      assert.equal(await page.locator('.heartsLayer').evaluate(el => getComputedStyle(el).display), 'block');
+      assert.equal(await page.locator('.heartDrop').first().evaluate(el => getComputedStyle(el).animationName), 'heartFall');
+      const rect = await page.locator('#musicDock').boundingBox();
+      await page.mouse.move(rect.x + 50, rect.y + rect.height / 2);
+      await page.waitForTimeout(100);
+      assert.equal(await page.locator('#musicDock').evaluate(el => el.style.transform), '');
+      assert.equal(await page.locator('audio').evaluate(a => a.paused), false);
+      const reducedReads = await page.evaluate(() => window.__analysisReads);
+      await page.waitForTimeout(250);
+      assert((await page.evaluate(() => window.__analysisReads)) > reducedReads);
+      assert(await page.locator('#musicToggle').evaluate(el => Number(el.style.getPropertyValue('--energy')) <= .65));
+      assert(await page.locator('#musicToggle').evaluate(el => Number(el.style.getPropertyValue('--kick')) <= .45));
       await page.emulateMedia({ reducedMotion: 'no-preference' });
-      assert.equal(await page.locator('.miniDisc').evaluate(el => getComputedStyle(el).animationPlayState), 'running');
+      await page.mouse.move(0, 0);
+      await page.waitForFunction(reads => window.__analysisReads > reads, reducedReads);
+      await page.waitForFunction(() => !document.querySelector('.heartsLayer').hidden && document.querySelectorAll('.heartDrop').length > 0);
+      assert.equal(await page.evaluate(() => window.__activeFrames.size), 1);
     });
     await check('Page hide/show suspends and restores visual work without stopping music', async () => {
       await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true })));
       const reads = await page.evaluate(() => window.__analysisReads);
       assert.equal(await page.evaluate(() => window.__activeFrames.size), 0);
       assert.equal(await page.evaluate(() => window.__activeVisualTimers.size), 0);
+      assert.equal(await page.locator('.heartDrop').first().evaluate(el => getComputedStyle(el).animationPlayState), 'paused');
       await page.waitForTimeout(300);
       assert.equal(await page.evaluate(() => window.__analysisReads), reads);
       assert.equal(await page.locator('audio').evaluate(a => a.paused), false);
@@ -297,7 +323,7 @@ function instrument({ slowRAF = false } = {}) {
       await page.evaluate(() => { const btn = document.querySelector('#musicToggle'); for (let i = 0; i < 9; i++) btn.click(); });
       await page.waitForTimeout(250);
       assert.equal(await page.locator('audio').evaluate(a => a.paused), true);
-      assert.equal(await page.locator('#musicHint').textContent(), '已暂停');
+      assert.equal(await page.locator('#musicHint').textContent(), '音乐：已暂停');
       assert.equal(await page.evaluate(() => window.__activeFrames.size), 0);
       await buttonClick('#musicToggle');
       await playing();
@@ -308,7 +334,7 @@ function instrument({ slowRAF = false } = {}) {
     await check('Missing music exits playing state and next track recovers', async () => {
       await page.route('**/5.mp3', route => route.fulfill({ status: 404, body: 'Not found' }));
       await buttonClick('#nextTrack');
-      await page.waitForFunction(() => document.querySelector('#musicHint').textContent.includes('播放出错'));
+      await page.waitForFunction(() => document.querySelector('#musicHint').textContent.includes('暂时无法播放'));
       assert.equal(await page.locator('#musicToggle').getAttribute('aria-pressed'), 'false');
       assert.equal(await page.evaluate(() => window.__activeFrames.size), 0);
       assert.equal(await page.locator('#eq').getAttribute('data-state'), 'idle');
@@ -340,13 +366,18 @@ function instrument({ slowRAF = false } = {}) {
         if (fallbackDialog) await playlist.addInitScript(() => { HTMLDialogElement.prototype.showModal = undefined; });
         const p = await playlist.newPage();
         const requests = [];
-        p.on('request', request => { if (request.url().endsWith('.mp3')) requests.push(request.url()); });
+        p.on('request', request => { if (/\.mp3$|\/spectrum[.]/.test(request.url())) requests.push(request.url()); });
         await p.goto(`${origin}/index.html`, { waitUntil: 'networkidle' });
+        assert.equal(await p.locator('.playlistTrack').count(), 0);
         await p.locator('#trackName').press('Enter');
         await p.locator('#playlistDialog').waitFor({ state: 'visible' });
         assert.equal(await p.locator('#trackName').getAttribute('aria-expanded'), 'true');
         assert.equal(await p.locator('.playlistTrack').count(), 11);
         assert.equal(await p.locator('.playlistTrack[aria-current="true"]').count(), 1);
+        await p.keyboard.press('ArrowDown');
+        assert.equal(await p.locator('.playlistTrack:focus .songTitle').textContent(), '1998');
+        await p.keyboard.press('Home');
+        assert.equal(await p.locator('.playlistTrack:focus').getAttribute('data-track'), '1');
         assert.deepEqual(await p.evaluate(() => [document.querySelector('audio').getAttribute('src'), window.__audioContexts.length]), [null, 0]);
         assert.equal(requests.length, 0);
         assert(await p.evaluate(() => document.querySelector('#playlistDialog').contains(document.activeElement)));
@@ -417,7 +448,7 @@ function instrument({ slowRAF = false } = {}) {
       assert.equal(await p.locator('html').getAttribute('data-effects'), 'off');
       const before = await p.evaluate(() => ({ time: document.querySelector('audio').currentTime, reads: window.__analysisReads }));
       await p.waitForFunction(previous => !document.querySelector('audio').paused && document.querySelector('audio').currentTime > previous.time && window.__analysisReads > previous.reads, before);
-      assert.equal(await p.locator('.miniDisc').evaluate(el => el.getAnimations().some(a => a.playState === 'running')), false);
+      assert(await p.locator('.heartsLayer').evaluate(layer => getComputedStyle(layer).display === 'none' || [...layer.children].every(heart => getComputedStyle(heart).animationPlayState === 'paused')));
       assert.deepEqual(await p.evaluate(() => [localStorage.getItem('musicVolume'), localStorage.getItem('musicMuted'), localStorage.getItem('effects')]), ['0.37', 'true', 'off']);
       await p.reload({ waitUntil: 'networkidle' });
       assert.deepEqual(await p.locator('audio').evaluate(audio => [audio.getAttribute('src'), audio.volume, audio.muted]), [null, .37, true]);
@@ -458,7 +489,7 @@ function instrument({ slowRAF = false } = {}) {
         localStorage.setItem('effects', 'unexpected');
       });
       await page.reload({ waitUntil: 'networkidle' });
-      assert.equal(await page.locator('body').getAttribute('data-mood'), 'ember');
+      assert.equal(await page.locator('body').getAttribute('data-mood'), 'sweet');
       assert.equal(await page.locator('#trackName').textContent(), "ENDLESS DREAM (エンドレス　ドリーマー)");
       assert.deepEqual(await page.locator('audio').evaluate(audio => [audio.volume, audio.muted]), [.9, false]);
       assert.equal(await page.locator('html').getAttribute('data-effects'), 'on');
@@ -474,7 +505,7 @@ function instrument({ slowRAF = false } = {}) {
       await p.locator('[data-mood-btn="soft"]').click();
       await p.locator('#ideaBtn').click();
       assert.equal(await p.locator('body').getAttribute('data-mood'), 'soft');
-      assert((await p.locator('#promptTitle').textContent()).length > 0);
+      assert((await p.locator('#ideaTitle').textContent()).length > 0);
       assert.deepEqual(localErrors, []);
       await blocked.close();
     });
@@ -519,17 +550,21 @@ function instrument({ slowRAF = false } = {}) {
       await p.locator('[data-mood-btn="soft"]').click();
       await p.locator('#ideaBtn').click();
       assert.equal(await p.locator('body').getAttribute('data-mood'), 'soft');
-      assert((await p.locator('#promptTitle').textContent()).length > 0);
+      assert((await p.locator('#ideaTitle').textContent()).length > 0);
+      assert(await p.locator('.heartDrop').count() > 0);
       await p.locator('#musicToggle').click();
       await p.waitForFunction(() => !document.querySelector('audio').paused && document.querySelector('audio').currentTime > .1);
+      const dock = await p.locator('#musicDock').boundingBox();
+      await p.mouse.move(dock.x + 50, dock.y + dock.height / 2);
+      await p.waitForFunction(() => document.querySelector('#musicDock').style.transform.includes('rotateX'));
       await p.emulateMedia({ reducedMotion: 'reduce' });
-      assert.equal(await p.locator('.miniDisc').evaluate(el => getComputedStyle(el).animationName), 'none');
+      await p.waitForFunction(() => document.querySelector('#musicDock').style.transform === '');
       await p.locator('#musicToggle').click({ force: true });
       assert.equal(await p.locator('audio').evaluate(audio => audio.paused), true);
       assert.deepEqual(localErrors, []);
       await legacy.close();
     });
-    await check('Saved palette and selected swatch are correct before app.js loads', async () => {
+    await check('Saved palette and selected pill are correct before app.js loads', async () => {
       const cold = await newContext();
       await cold.addInitScript(() => {
         // New pages also initialize at about:blank, which has no storage origin.
@@ -539,9 +574,9 @@ function instrument({ slowRAF = false } = {}) {
       await p.route(/\/app(?:\.[a-f0-9]{12})?\.js$/, route => route.abort());
       await p.goto(`${origin}/index.html`, { waitUntil: 'networkidle' });
       assert.equal(await p.locator('html').getAttribute('data-mood'), 'soft');
-      assert.equal(await p.locator('body').evaluate(el => getComputedStyle(el).getPropertyValue('--accent').trim()), '#75dfd1');
-      assert.equal(await p.locator('[data-mood-btn="soft"]').evaluate(el => getComputedStyle(el, '::after').borderTopColor), 'rgb(245, 242, 235)');
-      assert.equal(await p.locator('[data-mood-btn="sweet"]').evaluate(el => getComputedStyle(el, '::after').borderTopColor), 'rgba(0, 0, 0, 0)');
+      assert.equal(await p.locator('body').evaluate(el => getComputedStyle(el).getPropertyValue('--a1').trim()), '#9ff3ff');
+      assert.equal(await p.locator('[data-mood-btn="soft"]').evaluate(el => getComputedStyle(el).borderTopColor), 'rgba(255, 255, 255, 0.9)');
+      assert.equal(await p.locator('[data-mood-btn="sweet"]').evaluate(el => getComputedStyle(el).borderTopColor), 'rgba(255, 255, 255, 0.2)');
       await cold.close();
     });
     await check('Mobile portrait/landscape retain controls, visible spectrum and complete playlist titles', async () => {
@@ -550,12 +585,11 @@ function instrument({ slowRAF = false } = {}) {
       for (const [width, height] of [[320, 568], [390, 844], [844, 390]]) {
         await p.setViewportSize({ width, height });
         await p.goto(`${origin}/index.html`, { waitUntil: 'networkidle' });
-        assert(await p.evaluate(() => document.documentElement.scrollWidth === document.documentElement.clientWidth));
+        assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), width);
         const title = await p.locator('#trackName').textContent();
         assert((await p.locator('#trackName').getAttribute('aria-label')).includes(title));
         assert((await p.locator('#trackName').getAttribute('title')).includes(title));
         assert(await p.locator('#eq').evaluate(el => el.getBoundingClientRect().width >= 64));
-        await p.locator('#musicToggle').scrollIntoViewIfNeeded();
         const progress = await p.locator('.bar').boundingBox();
         const playControl = await p.locator('#musicToggle').boundingBox();
         assert(progress.x + progress.width <= playControl.x);
@@ -568,9 +602,35 @@ function instrument({ slowRAF = false } = {}) {
         assert(await p.locator('#playlistDialog').evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth));
         await p.keyboard.press('Escape');
         await p.locator('#funCBtn').click();
-        assert(await p.evaluate(() => document.documentElement.scrollWidth === document.documentElement.clientWidth));
+        assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), width);
       }
       await mobile.close();
+    });
+    await check('Falling hearts remain animated with coarse input and reduced motion; cursor effects are removed', async () => {
+      const hybrid = await newContext({ viewport: { width: 1000, height: 750 }, isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
+      await hybrid.addInitScript(instrument);
+      const p = await hybrid.newPage();
+      await p.goto(`${origin}/index.html`);
+      assert.equal(await p.evaluate(() => matchMedia('(pointer: fine)').matches), false);
+      await p.mouse.move(320, 250);
+      await p.waitForFunction(() => document.querySelectorAll('.heartDrop').length > 0);
+      const first = await p.locator('.heartDrop').first().evaluate(el => getComputedStyle(el).transform);
+      await p.mouse.move(480, 310);
+      await p.waitForFunction(previous => getComputedStyle(document.querySelector('.heartDrop')).transform !== previous, first);
+      assert.equal(await p.locator('.heartsLayer').evaluate(el => getComputedStyle(el).pointerEvents), 'none');
+      await p.waitForTimeout(100);
+      assert.equal(await p.evaluate(() => window.__activeFrames.size), 0);
+      assert.equal(await p.locator('.cursorFx, .cursorGlow, .cursorSpark').count(), 0);
+      await p.emulateMedia({ reducedMotion: 'no-preference' });
+      const dock = await p.locator('#musicDock').boundingBox();
+      await p.mouse.move(dock.x + 40, dock.y + 25);
+      await p.waitForTimeout(100);
+      assert.equal(await p.locator('#musicDock').evaluate(el => el.style.transform), '', 'coarse-input devices keep the wide dock out of 3D composition');
+      await p.evaluate(() => window.dispatchEvent(new Event('blur')));
+      assert.equal(await p.locator('#musicDock').evaluate(el => el.style.transform), '');
+      await p.touchscreen.tap(300, 300);
+      assert.equal(await p.locator('.cursorFx, .cursorGlow, .cursorSpark').count(), 0);
+      await hybrid.close();
     });
     await check('Updated dates and separate interests are present', async () => {
       const labels = await page.locator('.chip').allTextContents();

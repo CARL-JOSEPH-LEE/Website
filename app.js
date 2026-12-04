@@ -1,5 +1,6 @@
 (() => {
   "use strict";
+  const spectrumURL = document.currentScript.dataset.spectrum;
 
   // ---------- tiny utils ----------
   const $ = (s, p = document) => p.querySelector(s);
@@ -20,6 +21,7 @@
     return arr[index];
   };
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+  const rand = (a, b) => a + Math.random() * (b - a);
 
   // Storage can become unavailable after initialization (privacy mode/quota).
   const storage = {
@@ -40,51 +42,67 @@
 
   // ---------- interaction data ----------
   const IDEAS = [
-    { t: "各带一首歌去散步。", s: "走到下一个路口就交换耳机，听听对方挑了什么。" },
-    { t: "在书店交换一本书。", s: "各找一本会想推荐给对方的，翻到喜欢的那一页。" },
-    { t: "下一局围棋。", s: "带上棋盘，找张公园长椅，慢慢下。" },
-    { t: "去听一场现场演出。", s: "散场后，各挑一个最想回放的瞬间。" },
-    { t: "在夜市找一样没吃过的。", s: "一人选一家小摊，互相尝一口。" },
-  ];
-  const OPENERS = [
-    "我想收一首你的私藏。最近哪首歌值得循环？",
-    "如果周末只能带一本书出门，你会拿哪本？",
-    "我最近在听拉威尔。你的歌单里藏着什么意外？",
-    "今天散步时，有没有什么东西让你停下来多看一眼？",
-  ];
-  const FUN_Q = [
-    { t: "有哪首歌一响，你就知道是谁放的？", s: "可能是某个朋友，也可能是以前的自己。" },
-    { t: "如果只能留下一盘棋，你会留哪一盘？", s: "也可以是一局游戏。说说那个还记得的回合。" },
-    { t: "有哪个兴趣，是从一次偶然开始的？", s: "我想听的是你第一次碰到它的那天。" },
-    { t: "最近哪句话让你想抄下来？", s: "书里的、歌词里的，或者朋友随口说的都行。" },
-    { t: "晚上散步，你喜欢绕哪条路？", s: "描述一个地标，让我能想象那条街。" },
-  ];
-  const FUN_C = [
-    { t: "互换一首九十年代的歌。", s: "只给歌名。听完再告诉对方为什么选它。" },
-    { t: "用五个字写今晚的天气。", s: "两个人各写一句，合起来读读看。" },
-    { t: "给今天拍一张封面。", s: "从相册挑一张照片，给它起个唱片名。" },
-    { t: "教对方一招。", s: "一道题的思路、一招棋，或者一个钢琴和弦。" },
+    { t: "夜市散步", s: "边走边聊，走累了就坐下来听歌。" },
+    { t: "咖啡馆坐一会儿", s: "你点你喜欢的，我负责认真听你说话。" },
+    { t: "书店 + 随手挑一本书", s: "翻到喜欢的句子就念给对方听。" },
+    { t: "海边 / 公园走走", s: "不打卡，只放松，享受自然之美。" },
+    { t: "小众展览 / 博物馆", s: "看不懂也没关系，吐槽也很可爱。" },
+    { t: "一局围棋", s: "输了的请一杯奶茶。赢了的也请😄" },
+    { t: "听歌交换：你一首我一首", s: "欣赏彼此欣赏的曲子。" },
   ];
 
-  // Keep the original values so returning visitors retain their palette.
-  const moods = {
-    ember: { name: "余烬橙", chrome: "#101011" },
-    sweet: { name: "玫瑰粉", chrome: "#161115" },
-    cool: { name: "紫夜", chrome: "#131219" },
-    soft: { name: "冰青", chrome: "#101617" },
+  const OPENERS = [
+    "我有个小问题：你更喜欢海边、书店还是夜市？",
+    "周末想不想一起走走？我带路，你带心情。",
+    "我想收一首你的私藏歌：你愿意分享吗？",
+    "你今天心情是什么颜色？我想听你讲。",
+    "如果我们去喝咖啡，你会点甜的还是苦的？",
+  ];
+
+  const FUN_Q = [
+    { t: "如果我们现在就在同一座城市…", s: "你会选：咖啡 / 散步 / 书店？" },
+    { t: "你最吃哪种“被喜欢”的方式？", s: "被夸 / 被记住细节 / 被照顾情绪？" },
+    { t: "我想偷一个你的“幸福小习惯”", s: "比如：睡前歌单、散步路线、最爱的甜点？" },
+    { t: "给你一个超能力按钮", s: "按下去能立刻拥有：好心情 / 好运气 / 好睡眠，你选哪一个？" },
+    { t: "你觉得最理想的约会是怎样的？", s: "在家窝着 / 出门探索 / 或是其他？" },
+    { t: "你更喜欢怎样的聊天方式？", s: "深度谈心 / 轻松闲聊 / 亦或是互相调侃？" },
+    { t: "如果可以拥有一种超能力", s: "你希望是隐身 / 瞬间移动 / 还是读懂别人心思？" },
+    { t: "你最难忘的一首歌是哪首？", s: "它背后有什么特别的故事吗？" },
+  ];
+
+  const FUN_C = [
+    { t: "心动挑战：用一句话夸TA", s: "要求：不夸外貌，夸“气质/性格/细节”。" },
+    { t: "心动挑战：发给TA一首歌", s: "备注一句：‘这首歌让我想到你某个瞬间。’" },
+    { t: "心动挑战：问TA一个选择题", s: "‘奶茶 or 咖啡？夜景 or 书店？’" },
+    { t: "心动挑战：制造一个小期待", s: "‘下次见面我带一个小礼物，但你得先猜是什么。’" },
+    { t: "心动挑战：分享一个小秘密", s: "‘我有一个小秘密，只告诉你一个人。’" },
+    { t: "心动挑战：发送一张照片", s: "‘这张照片让我想起了你。’" },
+    { t: "心动挑战：一起听一首歌", s: "‘我们现在同时听这首歌，感受同步的心跳。’" },
+    { t: "心动挑战：写一封简短信件", s: "‘不需要很长，只需要真诚。’" },
+  ];
+
+  // ---------- mood ----------
+  const moodMsg = {
+    sweet: "切到「甜 · 粉色」",
+    cool:  "切到「酷 · 紫夜」",
+    soft:  "切到「柔 · 蓝绿」",
   };
+  const moodThemeColors = { sweet: "#1b0614", cool: "#05051d", soft: "#02181b" };
+  const themeColorMeta = $('meta[name="theme-color"]');
+
   const moodButtons = $$("[data-mood-btn]");
   const setMood = (value, announce = true) => {
-    const mood = Object.prototype.hasOwnProperty.call(moods, value) ? value : "ember";
-    document.documentElement.dataset.mood = mood;
-    document.body.dataset.mood = mood;
-    $('meta[name="theme-color"]').content = moods[mood].chrome;
-    for (const button of moodButtons) button.setAttribute("aria-pressed", String(button.dataset.moodBtn === mood));
-    if (announce) {
-      storage.setItem("mood", mood);
-      document.dispatchEvent(new Event("moodchange"));
-      toast(`已切换至${moods[mood].name}`);
+    const m = Object.prototype.hasOwnProperty.call(moodMsg, value) ? value : "sweet";
+    document.documentElement.dataset.mood = m;
+    document.body.dataset.mood = m;
+    if (themeColorMeta) themeColorMeta.setAttribute("content", moodThemeColors[m]);
+    if (announce) storage.setItem("mood", m);
+    const btns = moodButtons;
+    for (let i = 0; i < btns.length; i++) {
+      const b = btns[i];
+      b.setAttribute("aria-pressed", String(b.dataset.moodBtn === m));
     }
+    if (announce) toast(moodMsg[m]);
   };
 
   // ---------- clipboard ----------
@@ -125,7 +143,18 @@
     return copied;
   };
 
-  // ---------- motion preferences ----------
+  const detectFlexGap = () => {
+    const probe = document.createElement("div");
+    probe.className = "gapProbe";
+    probe.setAttribute("aria-hidden", "true");
+    probe.appendChild(document.createElement("i"));
+    probe.appendChild(document.createElement("i"));
+    document.body.appendChild(probe);
+    document.documentElement.classList.toggle("no-flex-gap", probe.scrollHeight !== 3);
+    probe.remove();
+  };
+
+  // ---------- falling hearts: compositor animations, viewport-sized budget ----------
   const motionQuery = window.matchMedia("(prefers-reduced-motion: reduce)");
   const finePointerQuery = window.matchMedia("(hover: hover) and (pointer: fine)");
   const constrainedDevice = !!((navigator.connection && navigator.connection.saveData)
@@ -141,11 +170,70 @@
       if (toggle) toggle.checked = enabled;
       if (announce) {
         storage.setItem("effects", enabled ? "on" : "off");
+        document.dispatchEvent(new Event("effectschange"));
         toast(enabled ? "装饰动效已开启" : "装饰动效已关闭，音乐频谱保留");
       }
     };
     apply(effectsEnabled);
     on(toggle, "change", () => apply(toggle.checked, true));
+  };
+
+  const createHearts = () => {
+    const layer = document.createElement("div");
+    layer.className = "heartsLayer";
+    layer.setAttribute("aria-hidden", "true");
+    document.body.appendChild(layer);
+    let resizeTimer = 0;
+    let pageActive = !document.hidden;
+
+    const sync = () => {
+      layer.classList.toggle("is-paused", !pageActive || !effectsEnabled);
+      if (!effectsEnabled) {
+        while (layer.lastChild) layer.lastChild.remove();
+        return;
+      }
+      if (!pageActive) return;
+
+      const compact = !finePointerQuery.matches;
+      // Emoji layers cost physical pixels as well as nodes. A modest density
+      // retains the falling-heart field without dozens of full-rate GPU layers.
+      const pixelCost = Math.sqrt(Math.min(window.devicePixelRatio || 1, 3));
+      const density = window.innerWidth * window.innerHeight / (20000 * pixelCost);
+      const lighter = constrainedDevice || motionQuery.matches;
+      const count = lighter
+        ? clamp(Math.round(density * 0.6), compact ? 6 : 10, compact ? 14 : 28)
+        : clamp(Math.round(density), compact ? 12 : 20, compact ? 24 : 56);
+      if (count === layer.childElementCount) return;
+      while (layer.childElementCount > count) layer.lastElementChild.remove();
+      const fragment = document.createDocumentFragment();
+      for (let i = layer.childElementCount; i < count; i++) {
+        const heart = document.createElement("span");
+        heart.className = "heartDrop";
+        heart.textContent = "❤️";
+        heart.style.left = `${rand(-5, 105).toFixed(2)}vw`;
+        heart.style.animationDuration = `${rand(9, 18).toFixed(2)}s`;
+        heart.style.animationDelay = `${rand(-18, 0).toFixed(2)}s`;
+        heart.style.setProperty("--scale", rand(0.7, 1.3).toFixed(2));
+        fragment.appendChild(heart);
+      }
+      layer.appendChild(fragment);
+    };
+
+    on(window, "resize", () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(sync, 160);
+    }, { passive: true });
+    on(document, "visibilitychange", () => { pageActive = !document.hidden; sync(); });
+    on(window, "pagehide", () => {
+      pageActive = false;
+      clearTimeout(resizeTimer);
+      sync();
+    });
+    on(window, "pageshow", () => { pageActive = !document.hidden; sync(); });
+    on(finePointerQuery, "change", sync);
+    on(motionQuery, "change", sync);
+    on(document, "effectschange", sync);
+    sync();
   };
 
   // ---------- music: lazy audio, one bounded visual loop, cancellable playback ----------
@@ -154,16 +242,10 @@
     const toggleBtn = $("#musicToggle");
     const nextBtn = $("#nextTrack");
     const trackName = $("#trackName");
-    const trackArtist = $("#trackArtist");
-    const trackNumber = $("#trackIndex");
-    const queueButton = $("#queueButton");
-    const heroPlay = $("#heroPlay");
-    const heroPlayLabel = $("#heroPlayLabel");
     const hint = $("#musicHint");
     const progress = $("#progress");
     const seekTrack = $("#seekTrack");
     const trackTime = $("#trackTime");
-    const dockTime = $("#dockTime");
     const playlistDialog = $("#playlistDialog");
     const playlistShade = $("#playlistShade");
     const playlistList = $("#playlistList");
@@ -177,53 +259,19 @@
     const eqEl = $("#eq");
     if (!bgMusic || !toggleBtn || !dock) return;
 
-    // Titles come from ID3. The offline RMS envelopes give the idle meter a
-    // track-specific preview without loading any audio (tools/track-preview.cjs).
+    // Read from the original ID3 tags offline: browsing the playlist needs no MP3 requests.
     const TRACKS = [
-      {
-        title: "ENDLESS DREAM (エンドレス　ドリーマー)", artist: "shiki", seconds: 241,
-        preview: [71, 76, 60, 96, 70, 78, 80, 71, 89, 63, 86, 71, 68, 93, 66, 91, 74, 66, 84, 66, 87, 69, 67, 94, 59, 91, 41, 6],
-      },
-      {
-        title: "True Blue", artist: "dj TAKA", seconds: 300,
-        preview: [23, 25, 31, 33, 34, 62, 61, 27, 86, 92, 81, 87, 27, 54, 82, 88, 85, 76, 87, 82, 83, 96, 82, 32, 59, 24, 22, 7],
-      },
-      {
-        title: "1998", artist: "Binary Finary", seconds: 478,
-        preview: [10, 18, 21, 11, 95, 79, 67, 77, 95, 71, 78, 61, 92, 76, 64, 43, 16, 54, 43, 82, 71, 51, 89, 79, 74, 96, 82, 80],
-      },
-      {
-        title: "AIR", artist: "Link to you?", seconds: 267,
-        preview: [13, 57, 71, 76, 37, 88, 83, 73, 86, 79, 83, 96, 86, 88, 78, 83, 89, 89, 95, 96, 80, 83, 86, 82, 83, 75, 28, 6],
-      },
-      {
-        title: "C Sharp", artist: "The Quest", seconds: 458,
-        preview: [15, 20, 82, 61, 50, 56, 43, 45, 49, 39, 96, 88, 66, 65, 52, 46, 47, 48, 64, 93, 49, 72, 64, 66, 41, 43, 43, 52],
-      },
-      {
-        title: "Dead of Night", artist: "if found", seconds: 233,
-        preview: [47, 21, 69, 63, 85, 50, 66, 96, 77, 91, 71, 87, 22, 21, 67, 65, 61, 55, 51, 44, 74, 79, 82, 91, 73, 48, 61, 6],
-      },
-      {
-        title: "The Sound of Nature (Extended 2k20 Mix)", artist: "Talla 2XLC/Para X/Mario Lopez", seconds: 414,
-        preview: [12, 19, 82, 78, 95, 96, 80, 85, 91, 50, 25, 35, 53, 62, 41, 46, 80, 79, 76, 77, 76, 88, 83, 73, 79, 65, 60, 14],
-      },
-      {
-        title: "Sparkles", artist: "Tiësto", seconds: 483,
-        preview: [77, 23, 26, 95, 39, 23, 80, 27, 31, 33, 29, 37, 35, 96, 43, 36, 77, 57, 51, 20, 26, 45, 32, 92, 41, 38, 77, 59],
-      },
-      {
-        title: "Healing Dream", artist: "Sunday Club", seconds: 917,
-        preview: [10, 12, 15, 17, 31, 29, 23, 16, 46, 76, 96, 13, 36, 13, 37, 38, 19, 77, 59, 50, 25, 41, 51, 67, 78, 74, 62, 14],
-      },
-      {
-        title: "Destination Sunshine (Tiësto Power Mix)", artist: "Balearic Bill", seconds: 549,
-        preview: [51, 96, 81, 46, 82, 76, 91, 78, 73, 53, 40, 47, 61, 66, 80, 88, 94, 73, 77, 74, 30, 83, 92, 76, 68, 96, 87, 43],
-      },
-      {
-        title: "水の戯れ（ラヴェル） (水之嬉戏（拉威尔作曲）)", artist: "辻井伸行 (つじい のぶゆき)", seconds: 335,
-        preview: [12, 34, 32, 51, 27, 44, 43, 21, 29, 26, 46, 43, 48, 29, 31, 30, 36, 17, 55, 37, 96, 16, 31, 8, 33, 45, 37, 8],
-      },
+      {"title":"ENDLESS DREAM (エンドレス　ドリーマー)","artist":"shiki"},
+      {"title":"True Blue","artist":"dj TAKA"},
+      {"title":"1998","artist":"Binary Finary"},
+      {"title":"AIR","artist":"Link to you?"},
+      {"title":"C Sharp","artist":"The Quest"},
+      {"title":"Dead of Night","artist":"if found"},
+      {"title":"The Sound of Nature (Extended 2k20 Mix)","artist":"Talla 2XLC/Para X/Mario Lopez"},
+      {"title":"Sparkles","artist":"Tiësto"},
+      {"title":"Healing Dream","artist":"Sunday Club"},
+      {"title":"Destination Sunshine (Tiësto Power Mix)","artist":"Balearic Bill"},
+      {"title":"水の戯れ（ラヴェル） (水之嬉戏（拉威尔作曲）)","artist":"辻井伸行 (つじい のぶゆき)"},
     ];
     const TOTAL_TRACKS = TRACKS.length;
     const savedIndex = Number.parseInt(storage.getItem("trackIndex"), 10);
@@ -238,7 +286,6 @@
     let scrubbing = false;
     let playlistOpen = false;
     let nativeModal = false;
-    let playlistOpener = trackName;
     let fallbackSiblings = [];
     const playlistButtons = [];
     const mediaSession = "mediaSession" in navigator ? navigator.mediaSession : null;
@@ -345,8 +392,6 @@
     const setPlayingUI = playing => {
       document.body.classList.toggle("is-playing", playing);
       dock.classList.toggle("playing", playing);
-      heroPlay.setAttribute("aria-pressed", String(playing));
-      heroPlayLabel.textContent = playing ? "暂停私藏电台" : "播放私藏电台";
       if (iconPlay) iconPlay.style.display = playing ? "none" : "block";
       if (iconPause) iconPause.style.display = playing ? "block" : "none";
       toggleBtn.setAttribute("aria-label", playing ? "暂停音乐" : "播放音乐");
@@ -359,9 +404,6 @@
 
     let audioCtx = null;
     let analyser = null;
-    let freq = null;
-    let waveform = null;
-    let bands = [];
     let srcNode = null;
     let analyserUnavailable = false;
     let pendingResumes = 0;
@@ -389,17 +431,6 @@
           analyser.minDecibels = -90;
           analyser.maxDecibels = -15;
           analyser.smoothingTimeConstant = 0.15;
-          freq = new Uint8Array(analyser.frequencyBinCount);
-          waveform = new Uint8Array(analyser.fftSize);
-          const binHz = audioCtx.sampleRate / analyser.fftSize;
-          // Logarithmic bands separate bass, voices and treble instead of
-          // sampling one widely spaced bin per bar.
-          const lowHz = 45, highHz = Math.min(16000, audioCtx.sampleRate / 2);
-          bands = bars.map((_, i) => {
-            const start = Math.max(1, Math.floor(lowHz * (highHz / lowHz) ** (i / bars.length) / binHz));
-            const end = Math.min(freq.length, Math.max(start + 1, Math.ceil(lowHz * (highHz / lowHz) ** ((i + 1) / bars.length) / binHz)));
-            return { start, end };
-          });
           srcNode = audioCtx.createMediaElementSource(bgMusic);
           srcNode.connect(analyser);
           analyser.connect(audioCtx.destination);
@@ -407,8 +438,6 @@
           // If Web Audio is unavailable, the native player must still work.
           analyserUnavailable = true;
           analyser = null;
-          freq = null;
-          waveform = null;
           if (srcNode) {
             srcNode.disconnect();
             srcNode.connect(audioCtx.destination);
@@ -422,139 +451,24 @@
       return resumeAudio();
     };
 
-    const bars = eqEl ? $$("i", eqEl) : [];
-    const REST_LEVEL = 0.055;
-    const levels = new Float32Array(bars.length).fill(REST_LEVEL);
-    const echoes = new Float32Array(bars.length).fill(REST_LEVEL);
-    const peaks = new Float32Array(bars.length).fill(REST_LEVEL);
-    const peakHolds = new Float32Array(bars.length);
-    const previousBandEnergy = new Float32Array(bars.length);
-    const previousBars = new Array(bars.length).fill("");
-    let hasSpectrum = false;
-    let vizRAF = 0;
-    let vizTimer = 0;
-    let lastAnimationFrame = 0;
-    let lastFrame = 0;
-    let lastAccentFrame = 0;
     let previousProgress = "";
     let previousSeekValue = "";
     let previousSeekDisabled = null;
     let previousTimeText = "";
     let previousSeekText = "";
-    let previousEnergy = "";
-    let previousKick = "";
-    let lastBeat = 0;
-    let bassAverage = 0;
-    let rmsAverage = 0;
-    let glowEnergy = 0;
-    let kick = 0;
+    let tiltX = 0;
+    let tiltY = 0;
+    let previousDockTransform = "";
 
-    // One small, pixel-ratio-capped canvas replaces dozens of per-frame style
-    // writes. Keep the HTML bars as a fallback if Canvas 2D is unavailable.
-    let spectrumCanvas = null, spectrumContext = null, canvasUnavailable = false;
-    let spectrumWidth = 0, spectrumHeight = 0, spectrumDpr = 0;
-    let spectrumDirty = true;
-    let canvasVisible = false;
-    let meterVisible = !window.IntersectionObserver;
-    let spectrumInk = "";
-    let spectrumGradient = null;
-    let segmentPattern = null;
-    let spectrumFloor = 0, spectrumTravel = 0, spectrumStep = 0, spectrumBarWidth = 0;
-    const columnPositions = new Float64Array(bars.length);
-    const setSpectrumSize = (width, height) => {
-      if (width === spectrumWidth && height === spectrumHeight) return;
-      spectrumWidth = width; spectrumHeight = height; spectrumDirty = true;
-    };
-    const measureSpectrum = () => {
-      // Use layout pixels so the backing store stays sharp at different zoom levels.
-      const style = window.getComputedStyle(eqEl);
-      setSpectrumSize(Number.parseFloat(style.width) || eqEl.clientWidth, Number.parseFloat(style.height) || eqEl.clientHeight);
-    };
-
-    const prepareSpectrum = () => {
-      if (canvasUnavailable || !eqEl) return false;
-      if (!spectrumCanvas) {
-        spectrumCanvas = document.createElement("canvas");
-        spectrumCanvas.className = "eqCanvas";
-        spectrumCanvas.setAttribute("aria-hidden", "true");
-        spectrumContext = spectrumCanvas.getContext("2d");
-        if (!spectrumContext) { canvasUnavailable = true; return false; }
-        eqEl.appendChild(spectrumCanvas);
-        measureSpectrum();
-        if (window.ResizeObserver) {
-          new ResizeObserver(entries => {
-            const box = entries[0].contentRect;
-            setSpectrumSize(box.width, box.height);
-          }).observe(eqEl);
-        } else {
-          on(window, "resize", measureSpectrum, { passive: true });
-        }
-      }
-      const dpr = Math.min(window.devicePixelRatio || 1, constrainedDevice || !finePointerQuery.matches ? 1.5 : 2);
-      if (spectrumDirty || spectrumDpr !== dpr) {
-        spectrumDpr = dpr; spectrumDirty = false;
-        spectrumCanvas.width = Math.max(1, Math.round(spectrumWidth * dpr));
-        spectrumCanvas.height = Math.max(1, Math.round(spectrumHeight * dpr));
-        spectrumContext.setTransform(dpr, 0, 0, dpr, 0, 0);
-        spectrumFloor = spectrumHeight - 3;
-        spectrumTravel = spectrumFloor - 2;
-        spectrumStep = spectrumWidth / bars.length;
-        spectrumBarWidth = Math.max(1, spectrumStep - (spectrumWidth < 150 ? 1 : 1.8));
-        for (let column = 0; column < bars.length; column++) {
-          columnPositions[column] = column * spectrumStep + (spectrumStep - spectrumBarWidth) / 2;
-        }
-        spectrumInk = getComputedStyle(eqEl).getPropertyValue("--accent").trim() || "#ff663a";
-        spectrumGradient = spectrumContext.createLinearGradient(0, spectrumHeight, 0, 0);
-        spectrumGradient.addColorStop(0, spectrumInk);
-        spectrumGradient.addColorStop(0.7, spectrumInk);
-        spectrumGradient.addColorStop(1, "#f4f1e9");
-        // Segment gaps are static. Rasterize one strip on resize, then reuse it
-        // for every column instead of painting each tiny gap on every frame.
-        const strip = document.createElement("canvas");
-        strip.width = 1; strip.height = Math.max(1, Math.ceil(spectrumHeight));
-        const stripContext = strip.getContext("2d");
-        segmentPattern = null;
-        if (stripContext) {
-          stripContext.fillStyle = "#181818";
-          for (let y = spectrumHeight - 9; y > 0; y -= 3.5) stripContext.fillRect(0, y, 1, 0.7);
-          segmentPattern = spectrumContext.createPattern(strip, "repeat");
-        }
-      }
-      if (!canvasVisible) { eqEl.classList.add("is-canvas"); canvasVisible = true; }
-      return true;
-    };
-
-    const renderSpectrum = () => {
-      if (!prepareSpectrum()) {
-        for (let i = 0; i < bars.length; i++) {
-          const value = `scaleY(${levels[i].toFixed(3)})`;
-          if (value !== previousBars[i]) { bars[i].style.transform = value; previousBars[i] = value; }
-        }
-        return;
-      }
-      const ctx = spectrumContext;
-      const floor = spectrumFloor;
-      ctx.clearRect(0, 0, spectrumWidth, spectrumHeight);
-      for (let column = 0; column < levels.length; column++) {
-        const x = columnPositions[column];
-        const height = levels[column] * spectrumTravel;
-        const top = floor - height;
-        ctx.globalAlpha = 0.18;
-        ctx.fillStyle = spectrumInk;
-        ctx.fillRect(x, floor - echoes[column] * spectrumTravel, spectrumBarWidth, echoes[column] * spectrumTravel);
-        ctx.globalAlpha = 1;
-        ctx.fillStyle = spectrumGradient;
-        ctx.fillRect(x, top, spectrumBarWidth, Math.max(1, height));
-        if (segmentPattern) {
-          ctx.fillStyle = segmentPattern;
-          ctx.globalAlpha = 0.52;
-          ctx.fillRect(x, top, spectrumBarWidth, height);
-        }
-        ctx.globalAlpha = 0.9;
-        ctx.fillStyle = "#f4f1e9";
-        ctx.fillRect(x, floor - peaks[column] * spectrumTravel - 1, spectrumBarWidth, 1);
-      }
-      ctx.globalAlpha = 1;
+    const renderDockTransform = () => {
+      const transform = tiltX || tiltY
+        ? `translateX(-50%) perspective(900px) rotateX(${tiltX.toFixed(2)}deg) rotateY(${tiltY.toFixed(2)}deg)`
+        : "";
+      if (transform === previousDockTransform) return;
+      // Only a pointer gesture moves this large layer. Beat motion stays local
+      // to the play button and spectrum instead of rescaling the whole dock.
+      dock.style.transform = transform;
+      previousDockTransform = transform;
     };
 
     const currentDuration = () => sourceIndex === idx && !bgMusic.error && Number.isFinite(bgMusic.duration) && bgMusic.duration > 0 ? bgMusic.duration : 0;
@@ -571,13 +485,8 @@
       }
     };
     const paintTime = (position, duration) => {
-      const elapsed = formatTime(position);
-      const timeText = `${elapsed} / ${formatTime(duration || TRACKS[idx - 1].seconds)}`;
-      if (previousTimeText !== timeText) {
-        trackTime.textContent = timeText;
-        dockTime.textContent = elapsed;
-        previousTimeText = timeText;
-      }
+      const timeText = `${formatTime(position)} / ${duration > 0 ? formatTime(duration) : "--:--"}`;
+      if (trackTime && previousTimeText !== timeText) { trackTime.textContent = timeText; previousTimeText = timeText; }
       const seekText = duration > 0 ? timeText : "播放音乐后可调整进度";
       if (seekTrack && previousSeekText !== seekText) { seekTrack.setAttribute("aria-valuetext", seekText); previousSeekText = seekText; }
     };
@@ -631,139 +540,32 @@
     on(seekTrack, "pointercancel", cancelScrub);
     on(seekTrack, "blur", cancelScrub);
 
-    const stopViz = (resetSpectrum = false) => {
-      cancelAnimationFrame(vizRAF);
-      clearTimeout(vizTimer);
-      vizRAF = 0;
-      vizTimer = 0;
-      lastAnimationFrame = 0;
-      lastFrame = 0;
-      lastAccentFrame = 0;
-      kick = 0;
-      bassAverage = 0;
-      rmsAverage = 0;
-      glowEnergy = 0;
-      dock.classList.remove("visual-active");
-      if (eqEl) eqEl.dataset.state = hasSpectrum && !resetSpectrum ? "frozen" : "idle";
-      if (previousEnergy !== "0") toggleBtn.style.setProperty("--energy", "0");
-      if (previousKick !== "0") toggleBtn.style.setProperty("--kick", "0");
-      previousEnergy = previousKick = "0";
-      // Pause freezes the measured spectrum. A new or failed source switches
-      // back to the selected track's offline loudness preview.
-      if (hasSpectrum && !resetSpectrum) return;
-      hasSpectrum = false;
-      if (eqEl) eqEl.classList.remove("is-canvas");
-      canvasVisible = false;
-      if (spectrumContext) spectrumContext.clearRect(0, 0, spectrumWidth, spectrumHeight);
-      for (let i = 0; i < bars.length; i++) {
-        if (previousBars[i]) bars[i].style.removeProperty("transform");
-        levels[i] = REST_LEVEL;
-        echoes[i] = peaks[i] = REST_LEVEL;
-        peakHolds[i] = 0;
-        previousBandEnergy[i] = 0;
-        previousBars[i] = "";
-      }
+    let spectrum = null;
+    let loadingSpectrum = false;
+    let lastSpectrumAttempt = -1;
+    let spectrumRetries = 0;
+    const canVisualize = () => pageActive && !bgMusic.paused && !bgMusic.ended && !buffering &&
+      audioCtx && audioCtx.state === "running" && analyser && eqEl;
+    const stopViz = (reset = false) => {
+      if (spectrum) spectrum.stop(reset);
     };
-
-    // The local spectrum remains responsive in both motion modes; large-area
-    // motion is disabled when reduced motion is requested.
-    const canVisualize = () => pageActive && meterVisible && !bgMusic.paused && !bgMusic.ended && !buffering && audioCtx && audioCtx.state === "running" && analyser && freq && bars.length;
-    const visualFrame = time => {
-      vizRAF = 0;
-      if (!canVisualize()) { stopViz(); return; }
-      lastAnimationFrame = time;
-      draw(time);
-      vizRAF = requestAnimationFrame(visualFrame);
-    };
-    const watchVisualFrames = () => {
-      vizTimer = 0;
-      if (!canVisualize()) { stopViz(); return; }
-      const time = performance.now();
-      const stalled = time - lastAnimationFrame >= 150;
-      // Keep the real RAF alive so normal browser scheduling resumes immediately.
-      // A visible embedded preview still gets its bounded fallback when needed.
-      if (stalled) draw(time);
-      vizTimer = setTimeout(watchVisualFrames, stalled ? 34 : 150);
-    };
-    const scheduleViz = () => {
-      // One low-frequency watchdog replaces creating/cancelling a timer per RAF.
-      lastAnimationFrame = performance.now();
-      vizRAF = requestAnimationFrame(visualFrame);
-      vizTimer = setTimeout(watchVisualFrames, 150);
-    };
-    const draw = ts => {
-      if (!canVisualize()) { stopViz(); return; }
-      const frameInterval = motionQuery.matches || constrainedDevice || !finePointerQuery.matches ? 1000 / 30 : 1000 / 60;
-      const elapsed = lastFrame ? ts - lastFrame : frameInterval;
-      const reducedMotion = motionQuery.matches;
-      if (lastFrame && elapsed < frameInterval - 1) return;
-      lastFrame = ts;
-      analyser.getByteFrequencyData(freq);
-      analyser.getByteTimeDomainData(waveform);
-      const dt = Math.min(elapsed, 64);
-      let squareSum = 0;
-      for (let i = 0; i < waveform.length; i++) {
-        const sample = (waveform[i] - 128) / 128;
-        squareSum += sample * sample;
-      }
-      const rms = Math.sqrt(squareSum / waveform.length);
-      const signal = clamp(rms / 0.025, 0, 1);
-      let flux = 0;
-      let bass = 0;
-      // All 28 bands share their attack/release time constants for this frame.
-      // Compute the exact smoothing coefficients once instead of 28 exponentials.
-      const attackBlend = 1 - Math.exp(-dt / (reducedMotion ? 14 : 8));
-      const releaseBlend = 1 - Math.exp(-dt / (reducedMotion ? 95 : 65));
-
-      for (let i = 0; i < bars.length; i++) {
-        const start = bands[i].start, end = bands[i].end;
-        let sum = 0, peak = 0;
-        for (let bin = start; bin < end; bin++) { const value = freq[bin]; sum += value; if (value > peak) peak = value; }
-        const value = (sum / (end - start) * 0.65 + peak * 0.35) / 255;
-        const strength = Math.pow(clamp((value - 0.08) / 0.87, 0, 1), 1.9) * signal;
-        const onset = Math.max(0, strength - previousBandEnergy[i]);
-        flux += onset;
-        if (i < 7) bass += strength / 7;
-        previousBandEnergy[i] = strength;
-        const punch = clamp(strength * (0.88 + kick * 0.18) + onset * 2.8, 0, 1);
-        const target = REST_LEVEL + punch * (1 - REST_LEVEL);
-        levels[i] += (target - levels[i]) * (target > levels[i] ? attackBlend : releaseBlend);
-        echoes[i] = Math.max(levels[i], echoes[i] - dt / 720);
-        if (levels[i] >= peaks[i]) { peaks[i] = levels[i]; peakHolds[i] = 110; }
-        else if (peakHolds[i] > 0) peakHolds[i] -= dt;
-        else peaks[i] = Math.max(levels[i], peaks[i] - dt / 460);
-      }
-      hasSpectrum = true;
-
-      flux /= bars.length;
-      const loudness = 1 - Math.exp(-rms * 3.5);
-      glowEnergy += (loudness - glowEnergy) * (1 - Math.exp(-dt / 70));
-      bassAverage += (bass - bassAverage) * (1 - Math.exp(-dt / 450));
-      rmsAverage += (rms - rmsAverage) * (1 - Math.exp(-dt / 550));
-      if (rms > 0.02 && ts - lastBeat > 190 && (flux > 0.018 || (bass > 0.2 && bass > bassAverage * 1.08 && rms > rmsAverage * 1.025))) {
-        kick = reducedMotion ? 0.45 : 1;
-        lastBeat = ts;
-      } else {
-        kick *= Math.exp(-dt / 150);
-      }
-      if (kick < 0.005) kick = 0;
-      // CSS accents need less bandwidth than the small canvas. Quantize and
-      // cap their paint-triggering writes at 25 Hz instead of every display frame.
-      if (ts - lastAccentFrame >= 40) {
-        lastAccentFrame = ts;
-        const energy = (effectsEnabled && !reducedMotion ? glowEnergy : 0).toFixed(2);
-        const pulse = effectsEnabled && !reducedMotion && kick ? kick.toFixed(2) : "0";
-        if (energy !== previousEnergy) { toggleBtn.style.setProperty("--energy", energy); previousEnergy = energy; }
-        if (pulse !== previousKick) { toggleBtn.style.setProperty("--kick", pulse); previousKick = pulse; }
-      }
-      renderSpectrum();
-    };
-
     const syncViz = () => {
       if (!canVisualize()) { stopViz(); return; }
-      if (eqEl) eqEl.dataset.state = "active";
-      dock.classList.add("visual-active");
-      if (!vizRAF && !vizTimer) scheduleViz();
+      if (spectrum) { spectrum.start(); return; }
+      if (loadingSpectrum || lastSpectrumAttempt === operation) return;
+      lastSpectrumAttempt = operation;
+      loadingSpectrum = true;
+      const url = spectrumRetries ? spectrumURL + "?retry=" + spectrumRetries : spectrumURL;
+      import(url).then(module => {
+        spectrum = module.createSpectrum({
+          analyser, eqEl, dock, toggleBtn, motionQuery, finePointerQuery, constrainedDevice,
+          effectsEnabled: () => effectsEnabled, canVisualize,
+        });
+        if (canVisualize()) spectrum.start();
+      }).catch(() => {
+        // A failed decoration must leave audio usable. Retry on a later play.
+        spectrumRetries++;
+      }).finally(() => { loadingSpectrum = false; });
     };
 
     const syncAudioState = () => {
@@ -776,7 +578,7 @@
         operation++;
         bgMusic.pause();
         setPlayingUI(false);
-        setHint("已中断，点播放继续");
+        setHint("音乐：已中断，点 ▶ 继续");
       }
     };
 
@@ -789,7 +591,7 @@
       if (audioCtx) void audioCtx.suspend().catch(() => {});
       setPlayingUI(false);
       stopViz(true);
-      setHint("播放出错，请重试");
+      setHint("音乐：暂时无法播放，请重试");
       toast("这首音乐暂时无法播放，请重试或切换下一首");
     };
 
@@ -805,7 +607,7 @@
       failed = false;
       interrupted = false;
       buffering = false;
-      setHint("加载中…");
+      setHint("音乐：加载中…");
       setPlayingUI(true);
       if (sourceIndex !== idx || bgMusic.error) {
         sourceIndex = idx;
@@ -818,7 +620,7 @@
         const started = bgMusic.play();
         await Promise.all([ready, started]);
         if (request !== operation || !wantsPlayback) return;
-        setHint("正在播放");
+        setHint("音乐：正在播放");
         syncViz();
       } catch {
         // load()/pause()/rapid next clicks may abort an obsolete play promise.
@@ -834,7 +636,7 @@
       setPlayingUI(false);
       stopViz();
       updateProgress();
-      setHint("已暂停");
+      setHint("音乐：已暂停");
     };
 
     const syncPlaylistSelection = () => {
@@ -863,20 +665,17 @@
       scrubbing = false;
       buffering = false;
       storage.setItem("trackIndex", String(idx));
-      const track = TRACKS[idx - 1];
-      trackArtist.textContent = track.artist;
-      for (let i = 0; i < bars.length; i++) bars[i].style.setProperty("--preview-height", track.preview[i] / 100);
-      trackNumber.textContent = `${String(idx).padStart(2, "0")} / ${TOTAL_TRACKS}`;
       if (trackName) {
+        const track = TRACKS[idx - 1];
         trackName.textContent = track.title;
         trackName.title = `${track.title} — ${track.artist} · 打开歌单与播放设置`;
-        trackName.setAttribute("aria-label", `${track.title}，打开歌单与播放设置`);
+        trackName.setAttribute("aria-label", `${track.title}，${track.artist}，打开歌单与播放设置`);
       }
       syncPlaylistSelection();
       updateProgress();
       syncMediaPosition();
       setPlayingUI(false);
-      setHint("待播放");
+      setHint("音乐：点 ▶ 开始");
       if (autoplay) void play();
     };
 
@@ -887,8 +686,7 @@
     const finishPlaylist = () => {
       if (!playlistOpen) return;
       playlistOpen = false;
-      trackName.setAttribute("aria-expanded", "false");
-      queueButton.setAttribute("aria-expanded", "false");
+      if (trackName) trackName.setAttribute("aria-expanded", "false");
       document.documentElement.classList.remove("playlist-open");
       playlistDialog.removeAttribute("data-open");
       if (playlistShade) playlistShade.hidden = true;
@@ -901,22 +699,44 @@
       }
       fallbackSiblings = [];
       nativeModal = false;
-      focusControl(playlistOpener, true);
+      focusControl(trackName, true);
     };
     const closePlaylist = () => {
       if (!playlistOpen) return;
       if (nativeModal && playlistDialog.open && typeof playlistDialog.close === "function") playlistDialog.close();
       finishPlaylist();
     };
-    const openPlaylist = event => {
+    const populatePlaylist = () => {
+      if (!playlistList || playlistButtons.length) return;
+      const fragment = document.createDocumentFragment();
+      for (let number = 1; number <= TOTAL_TRACKS; number++) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "playlistTrack";
+        const track = TRACKS[number - 1];
+        button.dataset.track = String(number);
+        const title = document.createElement("span");
+        title.className = "songTitle";
+        title.textContent = track.title;
+        const artist = document.createElement("small");
+        artist.className = "songArtist";
+        artist.textContent = track.artist;
+        button.append(title, artist);
+        button.title = `${track.title} — ${track.artist}`;
+        playlistButtons.push(button);
+        fragment.appendChild(button);
+      }
+      playlistList.appendChild(fragment);
+      syncPlaylistSelection();
+    };
+    const openPlaylist = () => {
       if (!playlistDialog || playlistOpen) return;
-      playlistOpener = event.currentTarget;
+      populatePlaylist();
       playlistOpen = true;
       nativeModal = false;
       playlistDialog.setAttribute("role", "dialog");
       playlistDialog.setAttribute("aria-modal", "true");
-      trackName.setAttribute("aria-expanded", "true");
-      queueButton.setAttribute("aria-expanded", "true");
+      if (trackName) trackName.setAttribute("aria-expanded", "true");
       document.documentElement.classList.add("playlist-open");
       updateProgress();
       if (typeof playlistDialog.showModal === "function") {
@@ -939,39 +759,32 @@
       focusControl(playlistButtons[idx - 1] || closePlaylistBtn);
     };
 
-    if (playlistList) {
-      const fragment = document.createDocumentFragment();
-      for (let number = 1; number <= TOTAL_TRACKS; number++) {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "playlistTrack";
-        const track = TRACKS[number - 1];
-        const position = document.createElement("span");
-        position.className = "listNumber";
-        position.textContent = String(number).padStart(2, "0");
-        position.setAttribute("aria-hidden", "true");
-        const info = document.createElement("span");
-        const title = document.createElement("span");
-        title.className = "listTitle";
-        title.textContent = track.title;
-        const artist = document.createElement("span");
-        artist.className = "listArtist";
-        artist.textContent = track.artist;
-        info.append(title, artist);
-        button.append(position, info);
-        button.title = `${track.title} — ${track.artist}`;
-        on(button, "click", () => {
-          if (number !== idx) setTrack(number, true);
-          else if (bgMusic.paused && !wantsPlayback) void play();
-          closePlaylist();
-        });
-        playlistButtons.push(button);
-        fragment.appendChild(button);
+    on(playlistList, "click", event => {
+      const button = event.target.closest("button[data-track]");
+      if (!button) return;
+      const number = Number(button.dataset.track);
+      if (number !== idx) setTrack(number, true);
+      else if (bgMusic.paused && !wantsPlayback) void play();
+      closePlaylist();
+    });
+    on(playlistList, "keydown", event => {
+      const button = event.target.closest("button[data-track]");
+      if (!button || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const index = Number(button.dataset.track) - 1;
+      let next;
+      switch (event.key) {
+        case "ArrowRight": next = index + 1; break;
+        case "ArrowLeft": next = index - 1; break;
+        case "ArrowDown": next = index + 2; break;
+        case "ArrowUp": next = index - 2; break;
+        case "Home": next = 0; break;
+        case "End": next = TOTAL_TRACKS - 1; break;
+        default: return;
       }
-      playlistList.appendChild(fragment);
-    }
+      event.preventDefault();
+      focusControl(playlistButtons[clamp(next, 0, TOTAL_TRACKS - 1)]);
+    });
     on(trackName, "click", openPlaylist);
-    on(queueButton, "click", openPlaylist);
     on(closePlaylistBtn, "click", closePlaylist);
     on(playlistShade, "click", closePlaylist);
     on(playlistDialog, "cancel", event => { event.preventDefault(); closePlaylist(); });
@@ -1019,13 +832,8 @@
       }
     }
 
-    const togglePlayback = () => {
-      if (wantsPlayback || !bgMusic.paused) pause();
-      else void play();
-    };
-    on(toggleBtn, "click", togglePlayback);
-    on(heroPlay, "click", togglePlayback);
-    on(nextBtn, "click", () => { setTrack(idx + 1, true); });
+    on(toggleBtn, "click", () => { if (wantsPlayback || !bgMusic.paused) pause(); else void play(); });
+    on(nextBtn, "click", () => { setTrack(idx + 1, true); toast("🎧 下一首"); });
     on(bgMusic, "play", () => {
       if (bgMusic.paused) return;
       wantsPlayback = true;
@@ -1035,7 +843,7 @@
     on(bgMusic, "playing", () => {
       if (bgMusic.paused) return;
       buffering = false;
-      setHint("正在播放");
+      setHint("音乐：正在播放");
       syncViz();
     });
     on(bgMusic, "pause", () => {
@@ -1049,12 +857,12 @@
       updateProgress();
       syncMediaPosition();
       if (audioCtx) void audioCtx.suspend().catch(() => {});
-      if (!failed && !naturalEnd) setHint(interrupted ? "已中断，点播放继续" : "已暂停");
+      if (!failed && !naturalEnd) setHint(interrupted ? "音乐：已中断，点 ▶ 继续" : "音乐：已暂停");
     });
     on(bgMusic, "waiting", () => {
       if (!wantsPlayback) return;
       buffering = true;
-      setHint("缓冲中…");
+      setHint("音乐：缓冲中…");
       stopViz();
     });
     on(bgMusic, "timeupdate", () => { updateProgress(); syncMediaPosition(false); });
@@ -1071,51 +879,125 @@
       if (bgMusic.error && sourceIndex === idx) failPlayback();
     });
 
-    if (window.IntersectionObserver && eqEl) {
-      const observer = new IntersectionObserver(entries => {
-        meterVisible = entries[entries.length - 1].isIntersecting;
-        syncViz();
+    // Tilt reads its bounds once on entry, then coalesces pointer writes per frame.
+    let tiltRAF = 0;
+    let bounds = null;
+    let pointerX = 0;
+    let pointerY = 0;
+    const canTilt = () => pageActive && effectsEnabled && finePointerQuery.matches && !constrainedDevice && !motionQuery.matches;
+    const resetTilt = () => {
+      cancelAnimationFrame(tiltRAF);
+      tiltRAF = 0;
+      bounds = null;
+      tiltX = tiltY = 0;
+      renderDockTransform();
+    };
+    on(dock, "pointerenter", e => {
+      if (canTilt() && e.pointerType !== "touch") bounds = dock.getBoundingClientRect();
+    }, { passive: true });
+    on(dock, "pointermove", e => {
+      if (!canTilt() || e.pointerType === "touch") {
+        if (tiltX || tiltY) resetTilt();
+        return;
+      }
+      if (!bounds) bounds = dock.getBoundingClientRect();
+      pointerX = e.clientX;
+      pointerY = e.clientY;
+      if (tiltRAF) return;
+      tiltRAF = requestAnimationFrame(() => {
+        tiltRAF = 0;
+        if (!bounds || !canTilt()) return;
+        const px = clamp((pointerX - bounds.left) / bounds.width - 0.5, -0.5, 0.5);
+        const py = clamp((pointerY - bounds.top) / bounds.height - 0.5, -0.5, 0.5);
+        tiltX = -py * 10;
+        tiltY = px * 12;
+        renderDockTransform();
       });
-      observer.observe(eqEl);
-    }
-    on(document, "moodchange", () => {
-      spectrumDirty = true;
-      if (hasSpectrum && pageActive && meterVisible && bgMusic.paused) renderSpectrum();
-    });
-    on(motionQuery, "change", () => { stopViz(); syncViz(); });
+    }, { passive: true });
+    on(dock, "pointerleave", resetTilt);
+    on(dock, "pointercancel", resetTilt);
+    on(window, "blur", resetTilt);
+    on(window, "resize", resetTilt, { passive: true });
+    on(finePointerQuery, "change", resetTilt);
+    on(motionQuery, "change", () => { stopViz(); resetTilt(); syncViz(); });
+    on(document, "effectschange", resetTilt);
     on(document, "visibilitychange", () => {
       pageActive = !document.hidden;
       scrubbing = false;
+      resetTilt();
       updateProgress();
       syncViz();
     });
-    on(window, "pagehide", () => { pageActive = false; scrubbing = false; stopViz(); });
+    on(window, "pagehide", () => { pageActive = false; scrubbing = false; resetTilt(); stopViz(); });
     on(window, "pageshow", () => { pageActive = !document.hidden; updateProgress(); syncViz(); });
 
     setTrack(idx);
   };
 
+  const resultAnimations = new WeakMap();
+  const revealResult = title => {
+    const element = title && title.parentElement;
+    if (!element || typeof element.animate !== "function" || !effectsEnabled || motionQuery.matches) return;
+    const previous = resultAnimations.get(element);
+    if (previous) previous.cancel();
+    resultAnimations.set(element, element.animate([
+      { opacity: 0.65, transform: "translateY(3px)" },
+      { opacity: 1, transform: "translateY(0)" },
+    ], { duration: 200, easing: "ease-out" }));
+  };
+
   // ---------- init ----------
   const init = () => {
+    // Links are in HTML so they are visible and usable before JavaScript runs.
+    detectFlexGap();
     setupEffects();
-    for (const button of moodButtons) on(button, "click", () => setMood(button.dataset.moodBtn));
-    setMood(storage.getItem("mood"), false);
 
-    const promptTitle = $("#promptTitle");
-    const promptNote = $("#promptNote");
-    const showPrompt = choices => {
-      const prompt = pick(choices);
-      promptTitle.textContent = prompt.t;
-      promptNote.textContent = prompt.s;
-    };
-    on($("#ideaBtn"), "click", () => showPrompt(IDEAS));
-    on($("#funQBtn"), "click", () => showPrompt(FUN_Q));
-    on($("#funCBtn"), "click", () => showPrompt(FUN_C));
-    on($("#funCopyBtn"), "click", async () => {
-      if (await copyText(`${promptTitle.textContent}\n${promptNote.textContent}`)) toast("已复制话题卡");
+    const moodBtns = moodButtons;
+    for (let i = 0; i < moodBtns.length; i++) {
+      const b = moodBtns[i];
+      on(b, "click", () => setMood(b.dataset.moodBtn));
+    }
+    setMood(storage.getItem("mood"), false);
+    createHearts();
+
+    on($("#ideaBtn"), "click", () => {
+      const it = pick(IDEAS);
+      const ideaTitle = $("#ideaTitle");
+      const ideaSub = $("#ideaSub");
+      if (ideaTitle) ideaTitle.textContent = it.t;
+      if (ideaSub) ideaSub.textContent = it.s;
+      revealResult(ideaTitle);
+      toast("💡 灵感已刷新");
     });
+
     on($("#copyLineBtn"), "click", async () => {
-      if (await copyText(pick(OPENERS))) toast("已复制开场白");
+      const line = pick(OPENERS);
+      if (await copyText(line)) toast("已复制：去发给TA");
+    });
+
+    const funTitle = $("#funTitle");
+    const funSub = $("#funSub");
+    let funState = { t: (funTitle && funTitle.textContent) || "", s: (funSub && funSub.textContent) || "" };
+
+    const setFun = (it) => {
+      funState = it;
+      if (funTitle) funTitle.textContent = it.t;
+      if (funSub) funSub.textContent = it.s;
+      revealResult(funTitle);
+    };
+
+    on($("#funQBtn"), "click", () => {
+      setFun(pick(FUN_Q));
+      toast("🎲 抽到了一个问题");
+    });
+    on($("#funCBtn"), "click", () => {
+      setFun(pick(FUN_C));
+      toast("🪄 任务已发放");
+    });
+
+    on($("#funCopyBtn"), "click", async () => {
+      if (!funState.t) { toast("先抽一个问题或挑战吧"); return; }
+      if (await copyText(`${funState.t}\n${funState.s}`)) toast("已复制：去发给TA");
     });
 
     createMusic();

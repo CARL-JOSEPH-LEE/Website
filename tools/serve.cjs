@@ -4,7 +4,7 @@ const path = require('node:path');
 const { pipeline } = require('node:stream/promises');
 const { securityPolicy, securityHeaders, cacheControl } = require('./build.cjs');
 const project = path.resolve(__dirname, '..');
-const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8' };
+const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.mp3': 'audio/mpeg', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8' };
 
 function parseRange(value, size) {
   const match = /^bytes=(\d*)-(\d*)$/.exec(value || '');
@@ -30,9 +30,9 @@ function encodings(header = '') {
 async function startServer({ root = project, port = 0, production = false } = {}) {
   root = path.resolve(root);
   // Explicit public-file inventory also checks exact case on Windows.
-  const publicFiles = new Set((await fsp.readdir(root)).filter(name => /^(index\.html|(?:app|styles)(?:\.[a-f0-9]{12})?\.(?:js|css)|(?:[1-9]|10|11)\.mp3|LICENSE|robots\.txt|sitemap\.xml)$/.test(name)));
+  const publicFiles = new Set((await fsp.readdir(root)).filter(name => /^(index\.html|(?:app|spectrum|styles)(?:\.[a-f0-9]{12})?\.(?:js|css)|(?:[1-9]|10|11)\.mp3|LICENSE|robots\.txt|sitemap\.xml)$/.test(name)));
   for (const name of await fsp.readdir(path.join(root, 'assets'))) {
-    if (/\.(webp|png|woff2)$/.test(name) || /^share-card(?:\.[a-f0-9]{12})?\.jpg$/.test(name) || name === 'barlow-ofl.txt') publicFiles.add(`assets/${name}`);
+    if (/\.(webp|png)$/.test(name) || /^share-card(?:\.[a-f0-9]{12})?\.jpg$/.test(name)) publicFiles.add(`assets/${name}`);
   }
   const server = http.createServer({ headersTimeout: 10000, requestTimeout: 15000, connectionsCheckingInterval: 1000, maxHeaderSize: 8192 }, async (req, res) => {
     let handle;
@@ -48,7 +48,7 @@ async function startServer({ root = project, port = 0, production = false } = {}
       if (!publicFiles.has(name)) {
         // A new build can introduce new content hashes while preview is open.
         // Refresh only narrowly allowed assets; keep exact-case validation.
-        const generated = /^(?:(?:app|styles)\.[a-f0-9]{12}\.(?:js|css)|assets\/[a-z0-9.-]+\.(?:webp|png|woff2)|assets\/share-card\.[a-f0-9]{12}\.jpg)$/.test(name);
+        const generated = /^(?:(?:app|spectrum|styles)\.[a-f0-9]{12}\.(?:js|css)|assets\/[a-z0-9.-]+\.(?:webp|png)|assets\/share-card\.[a-f0-9]{12}\.jpg)$/.test(name);
         if (generated) {
           const folder = path.dirname(path.join(root, name));
           if ((await fsp.readdir(folder)).includes(path.basename(name))) publicFiles.add(name);

@@ -1,0 +1,363 @@
+// Loaded on first playback. The player owns the audio graph and its lifecycle.
+export function createSpectrum(player) {
+  const analyser = player.analyser;
+  const eqEl = player.eqEl;
+  const dock = player.dock;
+  const toggleBtn = player.toggleBtn;
+  const motionQuery = player.motionQuery;
+  const finePointerQuery = player.finePointerQuery;
+  const constrainedDevice = player.constrainedDevice;
+  const effectsEnabled = player.effectsEnabled;
+  const canVisualize = player.canVisualize;
+  const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+  const bars = Array.from(eqEl.querySelectorAll("i"));
+  const freq = new Uint8Array(analyser.frequencyBinCount);
+  const waveform = new Uint8Array(analyser.fftSize);
+  const binHz = analyser.context.sampleRate / analyser.fftSize;
+  // Logarithmic bands separate bass, voices and treble instead of
+  // sampling one widely spaced bin per bar.
+  const lowHz = 45, highHz = Math.min(16000, analyser.context.sampleRate / 2);
+  const bands = bars.map((_, i) => {
+    const start = Math.max(1, Math.floor(lowHz * (highHz / lowHz) ** (i / bars.length) / binHz));
+    const end = Math.min(freq.length, Math.max(start + 1, Math.ceil(lowHz * (highHz / lowHz) ** ((i + 1) / bars.length) / binHz)));
+    return { start, end };
+  });
+
+  const REST_LEVEL = 0.055;
+  const levels = new Float32Array(bars.length).fill(REST_LEVEL);
+  const echoes = new Float32Array(bars.length).fill(REST_LEVEL);
+  const peaks = new Float32Array(bars.length).fill(REST_LEVEL);
+  const peakHolds = new Float32Array(bars.length);
+  const previousBandEnergy = new Float32Array(bars.length);
+  const previousBars = new Array(bars.length).fill("");
+  let hasSpectrum = false;
+  let vizRAF = 0;
+  let vizTimer = 0;
+  let lastAnimationFrame = 0;
+  let lastFrame = 0;
+  let lastAccentFrame = 0;
+  let previousEnergy = "";
+  let previousKick = "";
+  let lastBeat = 0;
+  let bassAverage = 0;
+  let rmsAverage = 0;
+  let glowEnergy = 0;
+  let kick = 0;
+  // One small, pixel-ratio-capped canvas replaces dozens of per-frame style
+  // writes. Keep the HTML bars as a fallback if Canvas 2D is unavailable.
+  let spectrumCanvas = null, spectrumContext = null, canvasUnavailable = false;
+  let spectrumWidth = 0, spectrumHeight = 0, spectrumDpr = 0;
+  let spectrumDirty = true;
+  let canvasVisible = false;
+  const columnOrder = bars.map((_, i) => i < bars.length / 2 ? bars.length - 2 - i * 2 : (i - bars.length / 2) * 2 + 1);
+  const columnColors = columnOrder.map(band => `hsl(${315 - band / Math.max(1, bars.length - 1) * 135}, 100%, 65%)`);
+  const particles = Array.from({ length: 16 }, () => ({ x: 0, y: 0, vx: 0, vy: 0, life: 0 }));
+  let particleIndex = 0;
+  let lastSpectrumBeat = 0;
+  let spectrumGradients = [];
+  let floorGradient = null;
+  let segmentPattern = null;
+  let spectrumFloor = 0, spectrumTravel = 0, spectrumStep = 0, spectrumBarWidth = 0;
+  const columnPositions = new Float64Array(bars.length);
+  const particleColumns = [5, 11, 16, 22];
+  const setSpectrumSize = (width, height) => {
+    if (width === spectrumWidth && height === spectrumHeight) return;
+    spectrumWidth = width; spectrumHeight = height; spectrumDirty = true;
+  };
+  const measureSpectrum = () => {
+    // A tilted dock changes getBoundingClientRect without changing the Canvas
+    // content box. Measure layout dimensions so the texture stays sharp.
+    const style = window.getComputedStyle(eqEl);
+    setSpectrumSize(Number.parseFloat(style.width) || eqEl.clientWidth, Number.parseFloat(style.height) || eqEl.clientHeight);
+  };
+
+  const prepareSpectrum = () => {
+    if (canvasUnavailable || !eqEl) return false;
+    if (!spectrumCanvas) {
+      spectrumCanvas = document.createElement("canvas");
+      spectrumCanvas.className = "eqCanvas";
+      spectrumCanvas.setAttribute("aria-hidden", "true");
+      spectrumContext = spectrumCanvas.getContext("2d");
+      if (!spectrumContext) { canvasUnavailable = true; return false; }
+      eqEl.appendChild(spectrumCanvas);
+      measureSpectrum();
+      if (window.ResizeObserver) {
+        new ResizeObserver(entries => {
+          const box = entries[0].contentRect;
+          setSpectrumSize(box.width, box.height);
+        }).observe(eqEl);
+      } else {
+        window.addEventListener("resize", measureSpectrum, { passive: true });
+      }
+    }
+    const dpr = Math.min(window.devicePixelRatio || 1, constrainedDevice || !finePointerQuery.matches ? 1.5 : 2);
+    if (spectrumDirty || spectrumDpr !== dpr) {
+      spectrumDpr = dpr; spectrumDirty = false;
+      spectrumCanvas.width = Math.max(1, Math.round(spectrumWidth * dpr));
+      spectrumCanvas.height = Math.max(1, Math.round(spectrumHeight * dpr));
+      spectrumContext.setTransform(dpr, 0, 0, dpr, 0, 0);
+      spectrumFloor = spectrumHeight - 6;
+      spectrumTravel = spectrumFloor - 2;
+      spectrumStep = spectrumWidth / bars.length;
+      spectrumBarWidth = Math.max(1, spectrumStep - (spectrumWidth < 150 ? 1 : 1.8));
+      for (let column = 0; column < bars.length; column++) {
+        columnPositions[column] = column * spectrumStep + (spectrumStep - spectrumBarWidth) / 2;
+      }
+      spectrumGradients = columnColors.map(color => {
+        const gradient = spectrumContext.createLinearGradient(0, spectrumHeight, 0, 0);
+        gradient.addColorStop(0, color); gradient.addColorStop(0.72, color); gradient.addColorStop(1, "#ffffff");
+        return gradient;
+      });
+      floorGradient = spectrumContext.createLinearGradient(0, 0, spectrumWidth, 0);
+      floorGradient.addColorStop(0, "#00e5ff"); floorGradient.addColorStop(0.5, "#ff36bb"); floorGradient.addColorStop(1, "#00e5ff");
+      // Segment gaps are static. Rasterize one strip on resize, then reuse it
+      // for every column instead of painting each tiny gap on every frame.
+      const strip = document.createElement("canvas");
+      strip.width = 1; strip.height = Math.max(1, Math.ceil(spectrumHeight));
+      const stripContext = strip.getContext("2d");
+      segmentPattern = null;
+      if (stripContext) {
+        stripContext.fillStyle = "#09091b";
+        for (let y = spectrumHeight - 9; y > 0; y -= 3.5) stripContext.fillRect(0, y, 1, 0.7);
+        segmentPattern = spectrumContext.createPattern(strip, "repeat");
+      }
+    }
+    if (!canvasVisible) { eqEl.classList.add("is-canvas"); canvasVisible = true; }
+    return true;
+  };
+
+  const renderSpectrum = dt => {
+    if (!prepareSpectrum()) {
+      for (let i = 0; i < bars.length; i++) {
+        const value = `scaleY(${levels[i].toFixed(3)})`;
+        if (value !== previousBars[i]) { bars[i].style.transform = value; previousBars[i] = value; }
+      }
+      return;
+    }
+    const ctx = spectrumContext, w = spectrumWidth, h = spectrumHeight;
+    const floor = spectrumFloor, travel = spectrumTravel, step = spectrumStep, barWidth = spectrumBarWidth;
+    const decorativeMotion = effectsEnabled() && !motionQuery.matches;
+    ctx.clearRect(0, 0, w, h);
+    ctx.fillStyle = floorGradient;
+    ctx.globalAlpha = glowEnergy * 0.12;
+    ctx.fillRect(0, h * 0.48, w, h * 0.52);
+
+    // The expanding arcs are driven by detected onsets, never a timer.
+    if (decorativeMotion && kick > 0.02) {
+      ctx.strokeStyle = floorGradient;
+      ctx.globalAlpha = kick * 0.65;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.ellipse(w / 2, floor, w * (0.1 + (1 - kick) * 0.5), travel * (0.25 + (1 - kick) * 0.85), 0, Math.PI, Math.PI * 2);
+      ctx.stroke();
+    }
+    if (decorativeMotion && lastBeat !== lastSpectrumBeat && kick > 0.1) {
+      lastSpectrumBeat = lastBeat;
+      for (const column of particleColumns) {
+        const band = columnOrder[Math.min(column, bars.length - 1)];
+        if (levels[band] < 0.18) continue;
+        const particle = particles[particleIndex++ % particles.length];
+        particle.x = (column + 0.5) * step; particle.y = floor - levels[band] * travel;
+        particle.vx = (column - bars.length / 2) * 0.0014; particle.vy = -0.035;
+        particle.life = 1;
+      }
+    }
+    for (let column = 0; column < bars.length; column++) {
+      const band = columnOrder[column], x = columnPositions[column];
+      const top = floor - levels[band] * travel;
+      ctx.fillStyle = columnColors[column];
+      ctx.globalAlpha = 0.17;
+      ctx.fillRect(x, floor - echoes[band] * travel, barWidth, echoes[band] * travel);
+      ctx.globalAlpha = 0.16 + kick * 0.1;
+      ctx.fillRect(x - 1.4, top - 0.5, barWidth + 2.8, floor - top + 1);
+      ctx.globalAlpha = 0.92;
+      ctx.fillStyle = spectrumGradients[column];
+      ctx.fillRect(x, top, barWidth, Math.max(1, floor - top));
+      ctx.globalAlpha = 0.34;
+      if (segmentPattern) {
+        ctx.fillStyle = segmentPattern;
+        ctx.fillRect(x, top + 1, barWidth, Math.max(0, floor - top - 1));
+      } else {
+        ctx.fillStyle = "#09091b";
+        for (let y = floor - 3; y > top + 1; y -= 3.5) ctx.fillRect(x, y, barWidth, 0.7);
+      }
+      ctx.globalAlpha = 0.95;
+      ctx.fillStyle = "#e9fbff";
+      ctx.fillRect(x, floor - peaks[band] * travel - 1.2, barWidth, 1.1);
+      ctx.globalAlpha = 0.2;
+      ctx.fillStyle = columnColors[column];
+      ctx.fillRect(x, floor + 2, barWidth, levels[band] * 4);
+    }
+    // Smooth the real band envelope into a neon ribbon without blur filters
+    // or extra DOM layers. Midpoints preserve peaks while softening corners.
+    ctx.beginPath();
+    let ridgeX = 0, ridgeY = 0;
+    for (let column = 0; column < bars.length; column++) {
+      const x = (column + 0.5) * step, y = floor - levels[columnOrder[column]] * travel;
+      if (!column) ctx.moveTo(x, y);
+      else ctx.quadraticCurveTo(ridgeX, ridgeY, (ridgeX + x) / 2, (ridgeY + y) / 2);
+      ridgeX = x; ridgeY = y;
+    }
+    ctx.lineTo(ridgeX, ridgeY);
+    ctx.strokeStyle = floorGradient; ctx.lineWidth = 3; ctx.globalAlpha = 0.2; ctx.stroke();
+    ctx.strokeStyle = "#edffff"; ctx.lineWidth = 0.8; ctx.globalAlpha = 0.72; ctx.stroke();
+    let particlePaintReady = false;
+    for (const particle of particles) {
+      if (particle.life <= 0) continue;
+      if (!decorativeMotion) { particle.life = 0; continue; }
+      // Particle colors and stroke width are identical. Set them once per
+      // batch, retaining each particle's own opacity and original draw order.
+      if (!particlePaintReady) {
+        ctx.strokeStyle = floorGradient; ctx.lineWidth = 0.8; ctx.fillStyle = "#f3fdff";
+        particlePaintReady = true;
+      }
+      particle.life = Math.max(0, particle.life - dt / 340);
+      particle.x += particle.vx * dt; particle.y += particle.vy * dt; particle.vy += dt * 0.00006;
+      ctx.beginPath();
+      ctx.moveTo(particle.x - particle.vx * 32, particle.y - particle.vy * 32);
+      ctx.lineTo(particle.x, particle.y);
+      ctx.globalAlpha = particle.life * 0.45; ctx.stroke();
+      ctx.globalAlpha = particle.life * 0.85;
+      ctx.fillRect(particle.x, particle.y, 1.4, 1.4);
+    }
+    ctx.globalAlpha = 0.3 + kick * 0.45; ctx.fillStyle = floorGradient;
+    ctx.fillRect(0, floor + 0.5, w, 0.8);
+    ctx.globalAlpha = 1;
+  };
+
+  const stopViz = (resetSpectrum = false) => {
+    cancelAnimationFrame(vizRAF);
+    clearTimeout(vizTimer);
+    vizRAF = 0;
+    vizTimer = 0;
+    lastAnimationFrame = 0;
+    lastFrame = 0;
+    lastAccentFrame = 0;
+    kick = 0;
+    bassAverage = 0;
+    rmsAverage = 0;
+    glowEnergy = 0;
+    dock.classList.remove("visual-active");
+    if (eqEl) eqEl.dataset.state = hasSpectrum && !resetSpectrum ? "frozen" : "idle";
+    if (previousEnergy !== "0") toggleBtn.style.setProperty("--energy", "0");
+    if (previousKick !== "0") toggleBtn.style.setProperty("--kick", "0");
+    previousEnergy = previousKick = "0";
+    // A pause preserves the exact last rendered spectrum. Only a new track
+    // or a failed source clears it, so there is no fabricated resting chart.
+    if (hasSpectrum && !resetSpectrum) return;
+    hasSpectrum = false;
+    if (eqEl) eqEl.classList.remove("is-canvas");
+    canvasVisible = false;
+    if (spectrumContext) spectrumContext.clearRect(0, 0, spectrumWidth, spectrumHeight);
+    for (const particle of particles) particle.life = 0;
+    lastSpectrumBeat = 0;
+    for (let i = 0; i < bars.length; i++) {
+      if (previousBars[i]) bars[i].style.removeProperty("transform");
+      levels[i] = REST_LEVEL;
+      echoes[i] = peaks[i] = REST_LEVEL;
+      peakHolds[i] = 0;
+      previousBandEnergy[i] = 0;
+      previousBars[i] = "";
+    }
+  };
+
+  const visualFrame = time => {
+    vizRAF = 0;
+    if (!canVisualize()) { stopViz(); return; }
+    lastAnimationFrame = time;
+    draw(time);
+    vizRAF = requestAnimationFrame(visualFrame);
+  };
+  const watchVisualFrames = () => {
+    vizTimer = 0;
+    if (!canVisualize()) { stopViz(); return; }
+    const time = performance.now();
+    const stalled = time - lastAnimationFrame >= 150;
+    // Keep the real RAF alive so normal browser scheduling resumes immediately.
+    // A visible embedded preview still gets its bounded fallback when needed.
+    if (stalled) draw(time);
+    vizTimer = setTimeout(watchVisualFrames, stalled ? 34 : 150);
+  };
+  const scheduleViz = () => {
+    // One low-frequency watchdog replaces creating/cancelling a timer per RAF.
+    lastAnimationFrame = performance.now();
+    vizRAF = requestAnimationFrame(visualFrame);
+    vizTimer = setTimeout(watchVisualFrames, 150);
+  };
+  const draw = ts => {
+    if (!canVisualize()) { stopViz(); return; }
+    const frameInterval = motionQuery.matches || constrainedDevice || !finePointerQuery.matches ? 1000 / 30 : 1000 / 60;
+    const elapsed = lastFrame ? ts - lastFrame : frameInterval;
+    const reducedMotion = motionQuery.matches;
+    if (lastFrame && elapsed < frameInterval - 1) return;
+    lastFrame = ts;
+    analyser.getByteFrequencyData(freq);
+    analyser.getByteTimeDomainData(waveform);
+    const dt = Math.min(elapsed, 64);
+    let squareSum = 0;
+    for (let i = 0; i < waveform.length; i++) {
+      const sample = (waveform[i] - 128) / 128;
+      squareSum += sample * sample;
+    }
+    const rms = Math.sqrt(squareSum / waveform.length);
+    const signal = clamp(rms / 0.025, 0, 1);
+    let flux = 0;
+    let bass = 0;
+    // All 28 bands share their attack/release time constants for this frame.
+    // Compute the exact smoothing coefficients once instead of 28 exponentials.
+    const attackBlend = 1 - Math.exp(-dt / (reducedMotion ? 14 : 8));
+    const releaseBlend = 1 - Math.exp(-dt / (reducedMotion ? 95 : 65));
+
+    for (let i = 0; i < bars.length; i++) {
+      const start = bands[i].start, end = bands[i].end;
+      let sum = 0, peak = 0;
+      for (let bin = start; bin < end; bin++) { const value = freq[bin]; sum += value; if (value > peak) peak = value; }
+      const value = (sum / (end - start) * 0.65 + peak * 0.35) / 255;
+      const strength = Math.pow(clamp((value - 0.08) / 0.87, 0, 1), 1.9) * signal;
+      const onset = Math.max(0, strength - previousBandEnergy[i]);
+      flux += onset;
+      if (i < 7) bass += strength / 7;
+      previousBandEnergy[i] = strength;
+      const punch = clamp(strength * (0.88 + kick * 0.18) + onset * 2.8, 0, 1);
+      const target = REST_LEVEL + punch * (1 - REST_LEVEL);
+      levels[i] += (target - levels[i]) * (target > levels[i] ? attackBlend : releaseBlend);
+      echoes[i] = Math.max(levels[i], echoes[i] - dt / 720);
+      if (levels[i] >= peaks[i]) { peaks[i] = levels[i]; peakHolds[i] = 110; }
+      else if (peakHolds[i] > 0) peakHolds[i] -= dt;
+      else peaks[i] = Math.max(levels[i], peaks[i] - dt / 460);
+    }
+    hasSpectrum = true;
+
+    flux /= bars.length;
+    const loudness = 1 - Math.exp(-rms * 3.5);
+    glowEnergy += (loudness - glowEnergy) * (1 - Math.exp(-dt / 70));
+    bassAverage += (bass - bassAverage) * (1 - Math.exp(-dt / 450));
+    rmsAverage += (rms - rmsAverage) * (1 - Math.exp(-dt / 550));
+    if (rms > 0.02 && ts - lastBeat > 190 && (flux > 0.018 || (bass > 0.2 && bass > bassAverage * 1.08 && rms > rmsAverage * 1.025))) {
+      kick = reducedMotion ? 0.45 : 1;
+      lastBeat = ts;
+    } else {
+      kick *= Math.exp(-dt / 150);
+    }
+    if (kick < 0.005) kick = 0;
+    // CSS accents need less bandwidth than the small canvas. Quantize and
+    // cap their paint-triggering writes at 25 Hz instead of every display frame.
+    if (ts - lastAccentFrame >= 40) {
+      lastAccentFrame = ts;
+      const energy = (effectsEnabled() ? glowEnergy * (reducedMotion ? 0.65 : 1) : 0).toFixed(2);
+      const pulse = effectsEnabled() && kick ? kick.toFixed(2) : "0";
+      if (energy !== previousEnergy) { toggleBtn.style.setProperty("--energy", energy); previousEnergy = energy; }
+      if (pulse !== previousKick) { toggleBtn.style.setProperty("--kick", pulse); previousKick = pulse; }
+    }
+    renderSpectrum(dt);
+  };
+
+  const syncViz = () => {
+    if (!canVisualize()) { stopViz(); return; }
+    if (eqEl) eqEl.dataset.state = "active";
+    dock.classList.add("visual-active");
+    if (!vizRAF && !vizTimer) scheduleViz();
+  };
+
+  return { start: syncViz, stop: stopViz };
+}

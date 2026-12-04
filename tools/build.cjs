@@ -47,6 +47,7 @@ function validateReferences(html, css, files) {
     const attrs = Object.fromEntries([...attributes.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)')/g)]
       .map(([, name, double, single]) => [name.toLowerCase(), double ?? single]));
     const kind = tag.toLowerCase();
+    if (kind === 'script' && attrs['data-spectrum']) check(attrs['data-spectrum'], '<script data-spectrum>');
     if (attrs.href) check(attrs.href, `<${kind}>`, kind !== 'a' && attrs.rel !== 'canonical');
     for (const attribute of ['src', 'poster']) if (attrs[attribute]) check(attrs[attribute], `<${kind} ${attribute}>`);
     if (attrs.srcset) for (const candidate of attrs.srcset.split(',')) check(candidate.trim().split(/\s+/)[0], `<${kind} srcset>`);
@@ -62,7 +63,7 @@ const securityHeaders = {
 };
 
 function cacheControl(name) {
-  if (/\.[a-f0-9]{12}\.(?:js|css|webp|png|woff2)$/.test(name) || /^assets\/share-card\.[a-f0-9]{12}\.jpg$/.test(name)) return 'public, max-age=31536000, immutable';
+  if (/\.[a-f0-9]{12}\.(?:js|css|webp|png)$/.test(name) || /^assets\/share-card\.[a-f0-9]{12}\.jpg$/.test(name)) return 'public, max-age=31536000, immutable';
   // Track URLs stay readable and can be replaced in a future deploy. A bounded
   // browser cache saves repeat cross-border transfers without pinning old audio.
   if (/\.mp3$/.test(name)) return 'public, max-age=86400, must-revalidate';
@@ -90,7 +91,7 @@ async function build(outDir = path.join(project, 'dist')) {
   const previous = await fs.stat(path.join(outDir, 'index.html')).catch(error => { if (error.code !== 'ENOENT') throw error; });
   // One version stamp binds each compressed representation to its original.
   const stamp = new Date(Math.max(Date.now(), Math.ceil(previous?.mtimeMs || 0) + 1));
-  const assets = (await fs.readdir(path.join(project, 'assets'))).filter(name => /\.(webp|png|woff2)$/.test(name) || name === 'share-card.jpg').sort();
+  const assets = (await fs.readdir(path.join(project, 'assets'))).filter(name => /\.(webp|png)$/.test(name) || name === 'share-card.jpg').sort();
   const names = new Map();
   const textFiles = new Map();
   const files = [];
@@ -113,7 +114,7 @@ async function build(outDir = path.join(project, 'dist')) {
     await write(hashed, data);
   }
   const rewriteAssets = text => { for (const [name, hashed] of names) text = text.replaceAll(name, hashed); return text; };
-  for (const name of ['app.js', 'styles.css']) {
+  for (const name of ['app.js', 'spectrum.js', 'styles.css']) {
     const javascript = name.endsWith('.js');
     const source = (await fs.readFile(path.join(project, name), 'utf8')).replace(/\r\n?/g, '\n');
     const optimized = await transform(javascript ? source : rewriteAssets(source), {
@@ -152,7 +153,7 @@ async function build(outDir = path.join(project, 'dist')) {
     rawBytes += data.length; brotliBytes += br.length; gzipBytes += gz.length;
   }
   // Keep original audio quality; audio is fetched only after a play gesture.
-  for (const name of [...Array.from({ length: 11 }, (_, i) => `${i + 1}.mp3`), 'LICENSE', 'assets/barlow-ofl.txt', 'robots.txt', 'sitemap.xml']) {
+  for (const name of [...Array.from({ length: 11 }, (_, i) => `${i + 1}.mp3`), 'LICENSE', 'robots.txt', 'sitemap.xml']) {
     await publish(name, temporary => fs.copyFile(path.join(project, name), temporary, constants.COPYFILE_EXCL));
   }
   const css = textFiles.get(names.get('styles.css')).toString('utf8');
@@ -160,7 +161,7 @@ async function build(outDir = path.join(project, 'dist')) {
   // Netlify Drop reads this independently of netlify.toml: uploading dist/ is
   // sufficient for both the cache policy and lightweight security headers.
   // Range and encoding headers belong to Netlify's native static file server.
-  const cacheable = files.filter(name => /\.(?:js|css|webp|png|woff2|mp3|txt|xml)$/.test(name) || /^assets\/share-card\.[a-f0-9]{12}\.jpg$/.test(name));
+  const cacheable = files.filter(name => /\.(?:js|css|webp|png|mp3|txt|xml)$/.test(name) || /^assets\/share-card\.[a-f0-9]{12}\.jpg$/.test(name));
   await write('_headers', netlifyHeaders(html, cacheable));
   // Remove stale variants before replacing mutable HTML. Until new variants are
   // published, content negotiation safely falls back to the complete raw page.
