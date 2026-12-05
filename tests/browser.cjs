@@ -582,6 +582,9 @@ function instrument({ slowRAF = false } = {}) {
     await check('Mobile portrait/landscape retain controls, visible spectrum and complete playlist titles', async () => {
       const mobile = await newContext({ isMobile: true, hasTouch: true, reducedMotion: 'reduce' });
       const p = await mobile.newPage();
+      await p.addInitScript(() => {
+        if (location.protocol === 'http:') localStorage.setItem('trackIndex', '11');
+      });
       for (const [width, height] of [[320, 568], [390, 844], [844, 390]]) {
         await p.setViewportSize({ width, height });
         await p.goto(`${origin}/index.html`, { waitUntil: 'networkidle' });
@@ -589,6 +592,11 @@ function instrument({ slowRAF = false } = {}) {
         const title = await p.locator('#trackName').textContent();
         assert((await p.locator('#trackName').getAttribute('aria-label')).includes(title));
         assert((await p.locator('#trackName').getAttribute('title')).includes(title));
+        if (width <= 520) {
+          assert((await p.locator('.trackEdition').textContent()).includes('水之嬉戏'));
+          assert(await p.locator('.trackCaption > span').evaluateAll(lines =>
+            lines.every(line => line.scrollWidth <= line.clientWidth && line.getBoundingClientRect().height > 0)));
+        }
         assert(await p.locator('#eq').evaluate(el => el.getBoundingClientRect().width >= 64));
         const progress = await p.locator('.bar').boundingBox();
         const playControl = await p.locator('#musicToggle').boundingBox();

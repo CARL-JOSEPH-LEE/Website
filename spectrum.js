@@ -24,6 +24,9 @@ export function createSpectrum(player) {
   });
 
   const REST_LEVEL = 0.055;
+  const ARRIVAL_MS = 240;
+  let arrivalElapsed = 0;
+  let releaseLayer = null;
   const levels = new Float32Array(bars.length).fill(REST_LEVEL);
   const echoes = new Float32Array(bars.length).fill(REST_LEVEL);
   const peaks = new Float32Array(bars.length).fill(REST_LEVEL);
@@ -225,7 +228,35 @@ export function createSpectrum(player) {
     ctx.globalAlpha = 1;
   };
 
-  const stopViz = (resetSpectrum = false) => {
+  const canTransition = () => player.isPageActive() && effectsEnabled() && !motionQuery.matches;
+  const discardRelease = () => {
+    if (releaseLayer) releaseLayer.remove();
+    releaseLayer = null;
+  };
+  const releaseLastFrame = () => {
+    // Keep at most one outgoing frame, including when several tracks are skipped.
+    if (!hasSpectrum || releaseLayer) return;
+    let frame;
+    if (canvasVisible) {
+      frame = document.createElement("canvas");
+      frame.width = spectrumCanvas.width;
+      frame.height = spectrumCanvas.height;
+      const context = frame.getContext("2d");
+      if (!context) return;
+      context.drawImage(spectrumCanvas, 0, 0);
+    } else {
+      frame = document.createElement("div");
+      for (const bar of bars) frame.appendChild(bar.cloneNode(false));
+    }
+    frame.className = "eqRelease";
+    const finish = () => { if (releaseLayer === frame) discardRelease(); };
+    frame.addEventListener("animationend", finish, { once: true });
+    frame.addEventListener("animationcancel", finish, { once: true });
+    releaseLayer = frame;
+    eqEl.appendChild(frame);
+  };
+
+  const haltSampling = () => {
     cancelAnimationFrame(vizRAF);
     clearTimeout(vizTimer);
     vizRAF = 0;
@@ -238,19 +269,19 @@ export function createSpectrum(player) {
     rmsAverage = 0;
     glowEnergy = 0;
     dock.classList.remove("visual-active");
-    if (eqEl) eqEl.dataset.state = hasSpectrum && !resetSpectrum ? "frozen" : "idle";
     if (previousEnergy !== "0") toggleBtn.style.setProperty("--energy", "0");
     if (previousKick !== "0") toggleBtn.style.setProperty("--kick", "0");
     previousEnergy = previousKick = "0";
-    // A pause preserves the exact last rendered spectrum. Only a new track
-    // or a failed source clears it, so there is no fabricated resting chart.
-    if (hasSpectrum && !resetSpectrum) return;
+  };
+
+  const resetBands = () => {
     hasSpectrum = false;
-    if (eqEl) eqEl.classList.remove("is-canvas");
+    eqEl.dataset.state = "idle";
+    eqEl.classList.remove("is-canvas");
     canvasVisible = false;
     if (spectrumContext) spectrumContext.clearRect(0, 0, spectrumWidth, spectrumHeight);
     for (const particle of particles) particle.life = 0;
-    lastSpectrumBeat = 0;
+    lastBeat = lastSpectrumBeat = 0;
     for (let i = 0; i < bars.length; i++) {
       if (previousBars[i]) bars[i].style.removeProperty("transform");
       levels[i] = REST_LEVEL;
@@ -259,6 +290,21 @@ export function createSpectrum(player) {
       previousBandEnergy[i] = 0;
       previousBars[i] = "";
     }
+  };
+
+  const stopViz = (reset = false) => {
+    haltSampling();
+    if (reset || !player.wantsPlayback() || !canTransition()) discardRelease();
+    if (reset) resetBands();
+    else eqEl.dataset.state = hasSpectrum ? "frozen" : "idle";
+  };
+  const changeTrack = () => {
+    const animate = canTransition();
+    if (animate) releaseLastFrame();
+    else discardRelease();
+    haltSampling();
+    resetBands();
+    arrivalElapsed = animate ? 0 : ARRIVAL_MS;
   };
 
   const visualFrame = time => {
@@ -294,6 +340,12 @@ export function createSpectrum(player) {
     analyser.getByteFrequencyData(freq);
     analyser.getByteTimeDomainData(waveform);
     const dt = Math.min(elapsed, 64);
+    let arrival = 1;
+    if (arrivalElapsed < ARRIVAL_MS) {
+      arrivalElapsed = canTransition() ? Math.min(ARRIVAL_MS, arrivalElapsed + dt) : ARRIVAL_MS;
+      const t = arrivalElapsed / ARRIVAL_MS;
+      arrival = t * t * (3 - 2 * t);
+    }
     let squareSum = 0;
     for (let i = 0; i < waveform.length; i++) {
       const sample = (waveform[i] - 128) / 128;
@@ -319,7 +371,7 @@ export function createSpectrum(player) {
       if (i < 7) bass += strength / 7;
       previousBandEnergy[i] = strength;
       const punch = clamp(strength * (0.88 + kick * 0.18) + onset * 2.8, 0, 1);
-      const target = REST_LEVEL + punch * (1 - REST_LEVEL);
+      const target = REST_LEVEL + punch * arrival * (1 - REST_LEVEL);
       levels[i] += (target - levels[i]) * (target > levels[i] ? attackBlend : releaseBlend);
       echoes[i] = Math.max(levels[i], echoes[i] - dt / 720);
       if (levels[i] >= peaks[i]) { peaks[i] = levels[i]; peakHolds[i] = 110; }
@@ -329,12 +381,12 @@ export function createSpectrum(player) {
     hasSpectrum = true;
 
     flux /= bars.length;
-    const loudness = 1 - Math.exp(-rms * 3.5);
+    const loudness = (1 - Math.exp(-rms * 3.5)) * arrival;
     glowEnergy += (loudness - glowEnergy) * (1 - Math.exp(-dt / 70));
     bassAverage += (bass - bassAverage) * (1 - Math.exp(-dt / 450));
     rmsAverage += (rms - rmsAverage) * (1 - Math.exp(-dt / 550));
     if (rms > 0.02 && ts - lastBeat > 190 && (flux > 0.018 || (bass > 0.2 && bass > bassAverage * 1.08 && rms > rmsAverage * 1.025))) {
-      kick = reducedMotion ? 0.45 : 1;
+      kick = (reducedMotion ? 0.45 : 1) * arrival;
       lastBeat = ts;
     } else {
       kick *= Math.exp(-dt / 150);
@@ -359,5 +411,5 @@ export function createSpectrum(player) {
     if (!vizRAF && !vizTimer) scheduleViz();
   };
 
-  return { start: syncViz, stop: stopViz };
+  return { start: syncViz, stop: stopViz, changeTrack };
 }

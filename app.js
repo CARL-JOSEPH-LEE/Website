@@ -242,6 +242,9 @@
     const toggleBtn = $("#musicToggle");
     const nextBtn = $("#nextTrack");
     const trackName = $("#trackName");
+    const caption = $(".trackCaption");
+    const titleLine = $(".trackTitle");
+    const editionLine = $(".trackEdition");
     const hint = $("#musicHint");
     const progress = $("#progress");
     const seekTrack = $("#seekTrack");
@@ -560,6 +563,7 @@
         spectrum = module.createSpectrum({
           analyser, eqEl, dock, toggleBtn, motionQuery, finePointerQuery, constrainedDevice,
           effectsEnabled: () => effectsEnabled, canVisualize,
+          isPageActive: () => pageActive, wantsPlayback: () => wantsPlayback,
         });
         if (canVisualize()) spectrum.start();
       }).catch(() => {
@@ -648,35 +652,48 @@
     };
 
     const setTrack = (index, autoplay = false) => {
+      const nextIndex = ((index - 1) % TOTAL_TRACKS + TOTAL_TRACKS) % TOTAL_TRACKS + 1;
+      const changed = nextIndex !== idx;
       operation++;
       wantsPlayback = false;
       failed = false;
       interrupted = false;
       bgMusic.pause();
-      stopViz(true);
-      idx = ((index - 1) % TOTAL_TRACKS + TOTAL_TRACKS) % TOTAL_TRACKS + 1;
-      // A paused selection must not retain the previous song's seekable metadata
-      // or download. Assign the new source only in the explicit play path.
-      if (sourceIndex && sourceIndex !== idx) {
+      if (spectrum && changed && autoplay) spectrum.changeTrack();
+      else stopViz(true);
+      idx = nextIndex;
+      // One src assignment switches a playing track. A paused selection must
+      // release the old resource without downloading its replacement.
+      if (!autoplay && sourceIndex && sourceIndex !== idx) {
         sourceIndex = 0;
         bgMusic.removeAttribute("src");
         bgMusic.load();
       }
       scrubbing = false;
       buffering = false;
-      storage.setItem("trackIndex", String(idx));
+      if (changed) storage.setItem("trackIndex", String(idx));
       if (trackName) {
         const track = TRACKS[idx - 1];
-        trackName.textContent = track.title;
+        if (titleLine && editionLine) {
+          // The tags use a space and ASCII parentheses for mix names and translations.
+          const suffix = track.title.endsWith(")") ? track.title.lastIndexOf(" (") : -1;
+          titleLine.textContent = suffix < 0 ? track.title : track.title.slice(0, suffix);
+          editionLine.textContent = suffix < 0 ? "" : track.title.slice(suffix);
+          if (changed) revealText(caption);
+        } else {
+          trackName.textContent = track.title;
+        }
         trackName.title = `${track.title} — ${track.artist} · 打开歌单与播放设置`;
         trackName.setAttribute("aria-label", `${track.title}，${track.artist}，打开歌单与播放设置`);
       }
       syncPlaylistSelection();
       updateProgress();
       syncMediaPosition();
-      setPlayingUI(false);
-      setHint("音乐：点 ▶ 开始");
       if (autoplay) void play();
+      else {
+        setPlayingUI(false);
+        setHint("音乐：点 ▶ 开始");
+      }
     };
 
     const focusControl = (element, preventScroll = false) => {
@@ -920,7 +937,7 @@
     on(window, "resize", resetTilt, { passive: true });
     on(finePointerQuery, "change", resetTilt);
     on(motionQuery, "change", () => { stopViz(); resetTilt(); syncViz(); });
-    on(document, "effectschange", resetTilt);
+    on(document, "effectschange", () => { resetTilt(); stopViz(); syncViz(); });
     on(document, "visibilitychange", () => {
       pageActive = !document.hidden;
       scrubbing = false;
@@ -934,13 +951,12 @@
     setTrack(idx);
   };
 
-  const resultAnimations = new WeakMap();
-  const revealResult = title => {
-    const element = title && title.parentElement;
-    if (!element || typeof element.animate !== "function" || !effectsEnabled || motionQuery.matches) return;
-    const previous = resultAnimations.get(element);
+  const textAnimations = new WeakMap();
+  const revealText = element => {
+    if (!element || typeof element.animate !== "function" || document.hidden || !effectsEnabled || motionQuery.matches) return;
+    const previous = textAnimations.get(element);
     if (previous) previous.cancel();
-    resultAnimations.set(element, element.animate([
+    textAnimations.set(element, element.animate([
       { opacity: 0.65, transform: "translateY(3px)" },
       { opacity: 1, transform: "translateY(0)" },
     ], { duration: 200, easing: "ease-out" }));
@@ -966,7 +982,7 @@
       const ideaSub = $("#ideaSub");
       if (ideaTitle) ideaTitle.textContent = it.t;
       if (ideaSub) ideaSub.textContent = it.s;
-      revealResult(ideaTitle);
+      revealText(ideaTitle && ideaTitle.parentElement);
       toast("💡 灵感已刷新");
     });
 
@@ -983,7 +999,7 @@
       funState = it;
       if (funTitle) funTitle.textContent = it.t;
       if (funSub) funSub.textContent = it.s;
-      revealResult(funTitle);
+      revealText(funTitle && funTitle.parentElement);
     };
 
     on($("#funQBtn"), "click", () => {
