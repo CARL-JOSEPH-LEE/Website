@@ -3,14 +3,14 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync } = require('node:child_process');
-const { project, trackFiles } = require('./build.cjs');
-const read = name => fs.readFileSync(path.join(project, name));
+const { srcDir, trackFiles } = require('./files.cjs');
+const read = name => fs.readFileSync(path.join(srcDir, name));
 const run = (file, args, input) => execFileSync(file, args, {
-  cwd: project, windowsHide: true, maxBuffer: 32 * 1024 * 1024, input,
+  cwd: srcDir, windowsHide: true, maxBuffer: 32 * 1024 * 1024, input,
 });
 const digest = data => crypto.createHash('sha256').update(data).digest('hex');
 const source = read('index.html').toString('utf8');
-const icons = [...new Set([...source.matchAll(/<img\b[^>]*\ssrc="(assets\/[a-z0-9-]+\.webp)"/g)].map(match => match[1]))];
+const icons = [...new Set([...source.matchAll(/<img\b[^>]*\ssrc="(assets\/icons\/[a-z0-9-]+\.webp)"/g)].map(match => match[1]))];
 const songs = trackFiles(source);
 const tile = 64;
 
@@ -25,7 +25,7 @@ function encode(name, width, height, pixels, rows) {
       throw new Error(`Pixel mismatch in ${name} at ${i / 4}`);
     }
   }
-  fs.writeFileSync(path.join(project, name), data);
+  fs.writeFileSync(path.join(srcDir, name), data);
   console.log(`${name}: ${width} × ${height}, ${data.length} bytes`);
   return { name, sha256: digest(data), rows };
 }
@@ -86,8 +86,8 @@ function packEnvelopes() {
 const manifest = { icons: packIcons(), waves: packEnvelopes() };
 fs.writeFileSync(path.join(__dirname, 'media.json'), JSON.stringify(manifest, null, 2) + '\n');
 // Keep the source preview usable without a media service or a build step.
-const catalogue = source.replace(/href="([1-9]\d*\.mp3)"(?: data-wave="\d+" data-seconds="\d+")?/g, (_, name) => {
+const catalogue = source.replace(/href="([^"]+\.mp3)"(?: data-wave="\d+" data-seconds="\d+")?/g, (_, name) => {
   const row = manifest.waves.rows.findIndex(song => song.name === name);
   return row < 0 ? _ : `href="${name}" data-wave="${row}" data-seconds="${manifest.waves.rows[row].duration}"`;
 });
-if (catalogue !== source) fs.writeFileSync(path.join(project, 'index.html'), catalogue);
+if (catalogue !== source) fs.writeFileSync(path.join(srcDir, 'index.html'), catalogue);

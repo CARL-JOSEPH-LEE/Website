@@ -47,8 +47,8 @@
 | 操作 | 浏览器做了什么 |
 | --- | --- |
 | 打开主页 | 加载 HTML、CSS、主脚本、头像和一张包含 11 个平台图标的 WebP。共 **5 个请求，约 36.5 KiB**。 |
-| 播放一首歌 | 请求这首歌的 MP3。开始播放后按需加载 [频谱模块](spectrum.js)，用 Web Audio 和 Canvas 实时绘制 **28 个频段**。 |
-| 预览进度 | 11 首歌共用一张 **1,974 字节**的 [波形图](assets/waves.webp)。预览时才加载，无需额外解码音频。 |
+| 开始播放 | 请求当前 MP3，按需加载[频谱模块](src/spectrum.js)。Web Audio 和 Canvas 实时绘制 **28 个频段**。 |
+| 预览进度 | 11 首歌共用一张 **1,974 字节**的 [波形图](src/assets/waves.webp)。预览时才加载，无需额外解码音频。 |
 
 数字来自 [构建脚本](tools/build.cjs) 生成的 `dist/build-manifest.json`。初始体积按 WebP 和 Brotli 计算，不含请求头、音乐、频谱模块和波形图。
 
@@ -64,10 +64,14 @@ cd Website
 npm run dev
 ```
 
-打开 [http://127.0.0.1:4173/](http://127.0.0.1:4173/)，点播放即可体验实时频谱。
+打开 [http://127.0.0.1:4173/](http://127.0.0.1:4173/)，点播放即可体验实时频谱。网站源码在 [src/](src/)，[音乐](src/assets/audio/)和[平台图标](src/assets/icons/)分开存放。
 
 <a name="deployment"></a>
 
-当前站点由 Netlify 从 `main` 构建并发布 `dist/`。想[替换歌单与图标](docs/development.md#更新歌单与图标)、[构建和部署](docs/development.md#构建与部署)或[检查改动](docs/development.md#检查改动)，请看开发指南。
+## 部署
+
+从 [最新 Release](https://github.com/CARL-JOSEPH-LEE/Website/releases/latest) 下载 `*-dist.zip`，解压后将含 `index.html` 的目录上传到静态主机即可。
+
+本站由 Netlify 从 `main` 构建并发布 `dist/`。开发指南介绍了如何[替换歌单与图标](docs/development.md#更新歌单与图标)、[自行构建](docs/development.md#构建与部署)和[检查改动](docs/development.md#检查改动)。
 
 代码采用 [MIT 许可](LICENSE)。音频、头像和第三方图标需单独确认授权，复用时请换成自己有权使用的素材。

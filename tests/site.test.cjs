@@ -5,7 +5,9 @@ const path = require('node:path');
 const http = require('node:http');
 const zlib = require('node:zlib');
 const crypto = require('node:crypto');
-const { build, project, validateReferences, refreshInlineHashes, trackFiles } = require('../tools/build.cjs');
+const { build, validateReferences, refreshInlineHashes } = require('../tools/build.cjs');
+const { project, srcDir, trackFiles } = require('../tools/files.cjs');
+const { startServer } = require('../tools/serve.cjs');
 const { withTestSite } = require('./preview.cjs');
 const get = (origin, resource, options = {}) => new Promise((resolve, reject) => {
   const req = http.request(new URL(resource, origin), options, res => {
@@ -17,14 +19,32 @@ const get = (origin, resource, options = {}) => new Promise((resolve, reject) =>
 });
 
 test('Development CSP and the catalogue match the static document', async () => {
-  const html = await fs.readFile(path.join(project, 'index.html'), 'utf8');
+  const html = await fs.readFile(path.join(srcDir, 'index.html'), 'utf8');
   assert.equal(refreshInlineHashes(html), html, 'Run npm run sync:csp after editing inline styles or scripts');
-  assert.deepEqual(trackFiles(html), Array.from({ length: 11 }, (_, i) => `${i + 1}.mp3`));
-  assert.throws(() => trackFiles(html.replace('href="2.mp3"', 'href="1.mp3"')), /duplicate/);
-  assert.throws(() => trackFiles(html.replace('href="1.mp3"', 'href="../1.mp3"')), /Invalid song/);
+  assert.deepEqual(trackFiles(html), Array.from({ length: 11 }, (_, i) => `assets/audio/${i + 1}.mp3`));
+  assert.throws(() => trackFiles(html.replace('assets/audio/2.mp3', 'assets/audio/1.mp3')), /duplicate/);
+  assert.throws(() => trackFiles(html.replace('assets/audio/1.mp3', '../1.mp3')), /Invalid song/);
   const graph = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])['@graph'];
   const channels = [...html.matchAll(/<a class="linkCard" href="([^"]+)"/g)].map(match => match[1]);
   assert.deepEqual(graph.find(item => item['@type'] === 'Person').sameAs.sort(), channels.sort());
+});
+
+test('Source preview resolves the site from src/ and serves only catalogue audio', async t => {
+  const { server, origin } = await startServer();
+  t.after(() => server.close());
+  const page = await get(origin, '/');
+  assert.equal(page.status, 200);
+  const html = page.data.toString('utf8');
+  for (const [, url] of html.matchAll(/(?:src|href|data-spectrum)="([^"#]+)"/g)) {
+    if (/^(?:https?:|data:)/.test(url)) continue;
+    assert.equal((await get(origin, url, { method: 'HEAD' })).status, 200, url);
+  }
+  const sample = await get(origin, 'assets/audio/1.mp3', { headers: { Range: 'bytes=0-127' } });
+  assert.equal(sample.status, 206);
+  assert.equal(sample.data.length, 128);
+  for (const file of ['assets/audio/0.mp3', 'assets/icons/GitHub.webp', 'originals/zgshige.png', 'docs/images/cover.jpg', 'tools/media.json']) {
+    assert.equal((await get(origin, file)).status, 404, file);
+  }
 });
 
 test('Published assets, compression, caching and audio streaming', t => withTestSite(async ({ outDir, manifest, origin }) => {
@@ -82,7 +102,7 @@ test('Published assets, compression, caching and audio streaming', t => withTest
   await t.test('The channel sheet and waveform rows match the original catalogue, down to the file digest', async () => {
     const { icons, waves } = JSON.parse(await fs.readFile(path.join(project, 'tools/media.json'), 'utf8'));
     const sha = data => crypto.createHash('sha256').update(data).digest('hex');
-    const source = await fs.readFile(path.join(project, 'index.html'), 'utf8');
+    const source = await fs.readFile(path.join(srcDir, 'index.html'), 'utf8');
     const css = await fs.readFile(path.join(outDir, manifest.files.find(file => file.endsWith('.css'))), 'utf8');
     const published = sheet => sheet.name.replace('.webp', `.${sheet.sha256.slice(0, 12)}.webp`);
     for (const sheet of [icons, waves]) {
@@ -98,22 +118,25 @@ test('Published assets, compression, caching and audio streaming', t => withTest
     assert.equal((html.match(/<img\b/g) || []).length, names.length);
     assert.deepEqual([...manifest.page.packedIcons].sort(), [...names].sort());
     for (const [row, icon] of icons.rows.entries()) {
-      assert.equal(sha(await fs.readFile(path.join(project, icon.name))), icon.sha256);
+      assert.equal(sha(await fs.readFile(path.join(srcDir, icon.name))), icon.sha256);
       assert(html.includes(`<img class="ch${row}" src="${published(icons)}"`));
       assert(css.includes(`.ico .ch${row}{`));
-      assert(!manifest.files.some(name => name.startsWith(icon.name.slice(0, -4))));
+      assert(!manifest.files.some(name => name.startsWith('assets/' + path.posix.basename(icon.name, '.webp') + '.')));
     }
     const favicon = html.match(/rel="icon" href="data:image\/webp;base64,([^"]+)"/)?.[1];
     assert(favicon && Buffer.from(favicon, 'base64').length <= 512);
-    assert.deepEqual(Buffer.from(favicon, 'base64'), await fs.readFile(path.join(project, 'assets/favicon.webp')));
+    assert.deepEqual(Buffer.from(favicon, 'base64'), await fs.readFile(path.join(srcDir, 'assets/favicon.webp')));
     assert(!html.includes(published(waves)));
     assert(css.includes(published(waves)));
     assert.equal(manifest.page.waveformBytes, (await fs.stat(path.join(outDir, published(waves)))).size);
     assert(manifest.page.waveformBytes <= 3 * 1024);
-    assert.deepEqual(waves.rows.map(track => track.name).sort(), trackFiles(html).sort());
+    const tracks = trackFiles(source);
+    assert.deepEqual(waves.rows.map(track => track.name).sort(), [...tracks].sort());
+    assert.deepEqual(trackFiles(html, { production: true }), tracks.map(track => path.posix.basename(track)));
     for (const [row, track] of waves.rows.entries()) {
-      const attributes = `href="${track.name}" data-wave="${row}" data-seconds="${track.duration}"`;
-      assert(track.duration > 0 && html.includes(attributes) && source.includes(attributes), `Stale waveform for ${track.name}`);
+      const timing = `data-wave="${row}" data-seconds="${track.duration}"`;
+      assert(track.duration > 0 && source.includes(`href="${track.name}" ${timing}`), `Stale waveform for ${track.name}`);
+      assert(html.includes(`href="${path.posix.basename(track.name)}" ${timing}`), `Wrong time or wave for ${track.name}`);
     }
   });
   await t.test('Published CSP permits interactions while rejecting injected scripts and plug-ins', async () => {
@@ -275,7 +298,7 @@ test('Published assets, compression, caching and audio streaming', t => withTest
     const rebuilt = await build(outDir);
     assert.deepEqual(rebuilt, manifest);
     assert.equal((await fs.stat(untouched)).mtimeMs, before.mtimeMs);
-    assert((await fs.readFile(edited)).equals(await fs.readFile(path.join(project, '1.mp3'))));
+    assert((await fs.readFile(edited)).equals(await fs.readFile(path.join(srcDir, 'assets/audio/1.mp3'))));
     await assert.rejects(fs.stat(path.join(outDir, stale)), { code: 'ENOENT' });
     assert.equal(await fs.readFile(path.join(outDir, keep), 'utf8'), 'personal');
   });

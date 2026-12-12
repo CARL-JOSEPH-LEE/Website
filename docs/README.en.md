@@ -47,8 +47,8 @@ The site runs on HTML, CSS and vanilla JavaScript. All runtime assets come from 
 | When | What loads |
 | --- | --- |
 | First visit | HTML, CSS, the main script, the avatar and a single sheet of 11 icons. **5 requests, about 36.5 KiB** with Brotli and WebP. |
-| Playback | The selected MP3. Once playback starts, [the visualizer](../spectrum.js) can use Web Audio and Canvas to draw 28 frequency bands in real time. |
-| Seek preview | A [1,974-byte waveform sheet](../assets/waves.webp) shared by all tracks. [The media tool](../tools/prepare-media.cjs) measures 320 intervals per song ahead of time. |
+| Playback | The selected MP3. Once playback starts, [the visualizer](../src/spectrum.js) can use Web Audio and Canvas to draw 28 frequency bands in real time. |
+| Seek preview | A [1,974-byte waveform sheet](../src/assets/waves.webp) shared by all tracks. [The media tool](../tools/prepare-media.cjs) measures 320 intervals per song ahead of time. |
 
 The initial size comes from `page` in `dist/build-manifest.json`. It excludes headers, music, the visualizer and the preview sheet. Opening the playlist alone makes no audio request.
 
@@ -62,9 +62,13 @@ cd Website
 npm run dev
 ```
 
-Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). Use HTTP or HTTPS for Web Audio visualization.
+Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). Use HTTP or HTTPS for Web Audio visualization. The site lives in [src/](../src/), with separate folders for [audio](../src/assets/audio/) and [platform icons](../src/assets/icons/).
 
-To preview the production build, stop the dev server first.
+## Deploy
+
+For a ready-to-deploy copy, download `*-dist.zip` from the [latest release](https://github.com/CARL-JOSEPH-LEE/Website/releases/latest). Extract it and publish the folder containing `index.html` on a static host.
+
+To build from source and preview the result, stop the dev server first.
 
 ```sh
 npm ci --omit=dev

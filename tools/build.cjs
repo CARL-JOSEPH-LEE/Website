@@ -4,7 +4,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const zlib = require('node:zlib');
 const { promisify } = require('node:util');
-const project = path.resolve(__dirname, '..');
+const { project, srcDir, distDir, trackFiles, imageFiles } = require('./files.cjs');
 const brotli = promisify(zlib.brotliCompress);
 const gzip = promisify(zlib.gzip);
 const fingerprint = (name, data) => {
@@ -36,19 +36,6 @@ function refreshInlineHashes(html) {
   return html.replace(original, policy);
 }
 
-function trackFiles(html) {
-  const catalog = html.match(/<details\b[^>]*\bid="musicLibrary"[^>]*>([\s\S]*?)<\/details>/i)?.[1];
-  const tracks = [...(catalog || '').matchAll(/<a\b([^>]*)>([^<]*)<\/a>/gi)].map(([, attrs, title]) => {
-    const src = /\bhref="([1-9]\d*\.mp3)"/.exec(attrs)?.[1];
-    if (!src || !title.trim() || !/\bdata-artist="[^"]+"/.test(attrs)) {
-      throw new Error(`Invalid song in #musicLibrary: ${title}`);
-    }
-    return src;
-  });
-  if (!tracks.length || new Set(tracks).size !== tracks.length) throw new Error('Empty or duplicate music catalogue');
-  return tracks;
-}
-
 // One lossless strip serves all published channel icons. Original files stay
 // independently editable. A changed icon immediately falls back to its own URL
 // until the author regenerates the strip, even if two icons swap positions.
@@ -56,7 +43,7 @@ const digest = data => crypto.createHash('sha256').update(data).digest('hex');
 async function useIconSheet(html, styles, images, sheet) {
   const packed = [];
   const rules = [];
-  const data = await fs.readFile(path.join(project, sheet.name));
+  const data = await fs.readFile(path.join(srcDir, sheet.name));
   if (digest(data) !== sheet.sha256) throw new Error('Invalid icon sheet. Run npm run prepare:media.');
   for (const [row, icon] of sheet.rows.entries()) {
     const source = images.get(icon.name);
@@ -174,12 +161,12 @@ async function pruneOldAssets(outDir, previousFiles, current) {
   }
 }
 
-async function build(outDir = path.join(project, 'dist')) {
+async function build(outDir = distDir) {
   // Build tooling stays out of the browser and the dependency-free dev server.
   const { transform } = require('esbuild');
   // Overwrite only generated files. Never recursively delete a caller's directory.
   await fs.mkdir(path.join(outDir, 'assets'), { recursive: true });
-  let html = (await fs.readFile(path.join(project, 'index.html'), 'utf8')).replace(/\r\n?/g, '\n');
+  let html = (await fs.readFile(path.join(srcDir, 'index.html'), 'utf8')).replace(/\r\n?/g, '\n');
   const tracks = trackFiles(html);
   const manifestPath = path.join(outDir, 'build-manifest.json');
   const oldManifest = await fs.readFile(manifestPath, 'utf8').then(JSON.parse).catch(error => {
@@ -188,11 +175,9 @@ async function build(outDir = path.join(project, 'dist')) {
   const previous = await fs.stat(path.join(outDir, 'index.html')).catch(error => { if (error.code !== 'ENOENT') throw error; });
   // One version stamp binds each compressed representation to its original.
   const stamp = new Date(Math.max(Date.now(), Math.ceil(previous?.mtimeMs || 0) + 1));
-  const media = JSON.parse(await fs.readFile(path.join(project, 'tools/media.json'), 'utf8'));
-  let styles = await fs.readFile(path.join(project, 'styles.css'), 'utf8');
-  const assets = (await fs.readdir(path.join(project, 'assets')))
-    .filter(name => /\.(webp|png)$/.test(name) || name === 'share-card.jpg')
-    .filter(name => html.includes(`assets/${name}`) || styles.includes(`assets/${name}`)).sort();
+  const media = JSON.parse(await fs.readFile(path.join(__dirname, 'media.json'), 'utf8'));
+  let styles = await fs.readFile(path.join(srcDir, 'styles.css'), 'utf8');
+  const assets = (await imageFiles(srcDir)).filter(name => html.includes(name) || styles.includes(name)).sort();
   const names = new Map();
   const textFiles = new Map();
   const files = [];
@@ -209,7 +194,7 @@ async function build(outDir = path.join(project, 'dist')) {
   };
   const write = (name, data, modified) => publish(name, temporary => fs.writeFile(temporary, data, { flag: 'wx' }), modified);
   const images = new Map(await Promise.all(assets.map(async name =>
-    [`assets/${name}`, await fs.readFile(path.join(project, 'assets', name))])));
+    [name, await fs.readFile(path.join(srcDir, name))])));
   // Browsers often fetch a favicon independently of the page image cache.
   const favicon = images.get('assets/favicon.webp');
   if (favicon && favicon.length <= 512) {
@@ -220,14 +205,14 @@ async function build(outDir = path.join(project, 'dist')) {
   html = sheet.html;
   styles = sheet.styles;
   for (const [name, data] of images) {
-    const hashed = fingerprint(name, data);
+    const hashed = fingerprint(name.replace('assets/icons/', 'assets/'), data);
     names.set(name, hashed);
     await write(hashed, data);
   }
   const rewriteAssets = text => { for (const [name, hashed] of names) text = text.replaceAll(name, hashed); return text; };
   for (const name of ['app.js', 'spectrum.js', 'styles.css']) {
     const javascript = name.endsWith('.js');
-    const source = (javascript ? await fs.readFile(path.join(project, name), 'utf8') : styles).replace(/\r\n?/g, '\n');
+    const source = (javascript ? await fs.readFile(path.join(srcDir, name), 'utf8') : styles).replace(/\r\n?/g, '\n');
     const optimized = await transform(javascript ? source : rewriteAssets(source), {
       loader: javascript ? 'js' : 'css',
       charset: 'utf8',
@@ -250,8 +235,11 @@ async function build(outDir = path.join(project, 'dist')) {
   // Hash while comparing: there is no third pass over unchanged tracks.
   const audioHashes = new Map();
   const copy = (name, source) => publish(name, temporary => fs.copyFile(source, temporary, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE));
-  for (const name of tracks) {
-    const source = path.join(project, name);
+  for (const track of tracks) {
+    // Keep /1.mp3 ... /11.mp3 stable without redirects or duplicate copies.
+    const name = path.posix.basename(track);
+    names.set(track, name);
+    const source = path.join(srcDir, track);
     const target = path.join(outDir, name);
     let hash = crypto.createHash('sha256');
     if (await sameAudio(source, target, hash)) files.push(name);
@@ -263,9 +251,10 @@ async function build(outDir = path.join(project, 'dist')) {
         for await (const chunk of file.createReadStream({ highWaterMark: 512 * 1024, autoClose: false })) hash.update(chunk);
       } finally { await file.close(); }
     }
-    audioHashes.set(name, hash.digest('hex'));
+    audioHashes.set(track, hash.digest('hex'));
   }
-  for (const name of ['LICENSE', 'robots.txt', 'sitemap.xml']) await copy(name, path.join(project, name));
+  await copy('LICENSE', path.join(project, 'LICENSE'));
+  for (const name of ['robots.txt', 'sitemap.xml']) await copy(name, path.join(srcDir, name));
   html = attachWaves(html.replace(/ data-wave="\d+" data-seconds="\d+"/g, ''), media.waves, images, audioHashes);
   // Strip tag indentation only. Whitespace in content, script and styles is significant.
   html = refreshInlineHashes(rewriteAssets(html).replace(/^[ \t]+(?=<)/gm, ''));
@@ -317,9 +306,9 @@ async function build(outDir = path.join(project, 'dist')) {
   return result;
 }
 
-module.exports = { build, project, securityPolicy, securityHeaders, refreshInlineHashes, validateReferences, trackFiles, cacheControl, netlifyHeaders };
+module.exports = { build, securityPolicy, securityHeaders, refreshInlineHashes, validateReferences, cacheControl, netlifyHeaders };
 if (require.main === module) {
-  const source = path.join(project, 'index.html');
+  const source = path.join(srcDir, 'index.html');
   const task = process.argv.includes('--sync-csp')
     ? fs.readFile(source, 'utf8').then(html => fs.writeFile(source, refreshInlineHashes(html)))
     : build().then(({ text, page }) => console.log(JSON.stringify({ text, page })));

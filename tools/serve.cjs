@@ -2,8 +2,8 @@ const http = require('node:http');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { pipeline } = require('node:stream/promises');
-const { securityPolicy, securityHeaders, cacheControl, trackFiles } = require('./build.cjs');
-const project = path.resolve(__dirname, '..');
+const { securityPolicy, securityHeaders, cacheControl } = require('./build.cjs');
+const { srcDir, distDir, imageFiles, imagePath, trackFiles } = require('./files.cjs');
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.mp3': 'audio/mpeg', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8' };
 
 function parseRange(value, size) {
@@ -27,14 +27,13 @@ function encodings(header = '') {
     .filter(([, q]) => q > 0 && q <= 1).sort((a, b) => b[1] - a[1]).map(([name]) => name);
 }
 
-async function startServer({ root = project, port = 0, production = false } = {}) {
+async function startServer({ production = false, root = production ? distDir : srcDir, port = 0 } = {}) {
   root = path.resolve(root);
   // Explicit public-file inventory also checks exact case on Windows.
   const publicFiles = new Set((await fsp.readdir(root)).filter(name => /^(index\.html|(?:app|spectrum|styles)(?:\.[a-f0-9]{12})?\.(?:js|css)|LICENSE|robots\.txt|sitemap\.xml)$/.test(name)));
-  let tracks = new Set(trackFiles(await fsp.readFile(path.join(root, 'index.html'), 'utf8')));
-  for (const name of await fsp.readdir(path.join(root, 'assets'))) {
-    if (/\.(webp|png)$/.test(name) || /^share-card(?:\.[a-f0-9]{12})?\.jpg$/.test(name)) publicFiles.add(`assets/${name}`);
-  }
+  const catalogue = html => new Set(trackFiles(html, { production }));
+  let tracks = catalogue(await fsp.readFile(path.join(root, 'index.html'), 'utf8'));
+  for (const name of await imageFiles(root)) publicFiles.add(name);
   const server = http.createServer({ headersTimeout: 10000, requestTimeout: 15000, connectionsCheckingInterval: 1000, maxHeaderSize: 8192 }, async (req, res) => {
     let handle;
     try {
@@ -49,8 +48,8 @@ async function startServer({ root = project, port = 0, production = false } = {}
       if (!publicFiles.has(name) && !tracks.has(name)) {
         // A new build can introduce new content hashes while preview is open.
         // Refresh only narrowly allowed assets; keep exact-case validation.
-        const generated = /^(?:(?:app|spectrum|styles)\.[a-f0-9]{12}\.(?:js|css)|assets\/[a-z0-9.-]+\.(?:webp|png)|assets\/share-card\.[a-f0-9]{12}\.jpg)$/.test(name);
-        if (generated) {
+        const generated = /^(?:app|spectrum|styles)\.[a-f0-9]{12}\.(?:js|css)$/.test(name);
+        if (generated || imagePath.test(name)) {
           const folder = path.dirname(path.join(root, name));
           if ((await fsp.readdir(folder)).includes(path.basename(name))) publicFiles.add(name);
         }
@@ -65,7 +64,7 @@ async function startServer({ root = project, port = 0, production = false } = {}
       if (name.endsWith('.html')) {
         const html = await handle.readFile('utf8');
         const policy = securityPolicy(html);
-        tracks = new Set(trackFiles(html));
+        tracks = catalogue(html);
         if (policy) res.setHeader('Content-Security-Policy', policy);
       }
       let stat = originalStat, encoding;
@@ -135,7 +134,7 @@ async function startServer({ root = project, port = 0, production = false } = {}
 module.exports = { startServer, parseRange, encodings };
 if (require.main === module) {
   const production = process.argv.includes('--dist');
-  startServer({ root: production ? path.join(project, 'dist') : project, port: Number(process.env.PORT || 4173), production })
+  startServer({ port: Number(process.env.PORT || 4173), production })
     .then(({ origin }) => console.log(`Preview: ${origin}`))
     .catch(error => { console.error(error); process.exitCode = 1; });
 }

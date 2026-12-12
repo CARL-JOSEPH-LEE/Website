@@ -1,6 +1,7 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
-const { build, project } = require('../tools/build.cjs');
+const { build } = require('../tools/build.cjs');
+const { project } = require('../tools/files.cjs');
 const { startServer } = require('../tools/serve.cjs');
 
 // Each suite edits its own build. Keep reports, but release the audio copies

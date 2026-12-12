@@ -4,19 +4,22 @@
 
 ## 从哪里改起
 
-在仓库根目录运行 `npm run dev`，打开 [http://127.0.0.1:4173/](http://127.0.0.1:4173/)。源码预览只需要 Node.js 20.19 或以上版本。直接打开 `index.html` 也能播放音乐，实时频谱需要通过 HTTP 或 HTTPS 访问。
+在仓库根目录运行 `npm run dev`，打开 [http://127.0.0.1:4173/](http://127.0.0.1:4173/)。源码预览只需要 Node.js 20.19 或以上版本。预览服务器以 [src/](../src/) 为站点根目录。直接打开 `src/index.html` 也能播放音乐，实时频谱需要通过 HTTP 或 HTTPS 访问。
 
 | 想修改 | 入口 |
 | --- | --- |
-| 自我介绍、兴趣、参赛记录、外链、歌单 | [index.html](../index.html) |
-| Pink、Purple、Cyan 配色，手机布局与动效 | [styles.css](../styles.css) |
-| 约会灵感、开场白、问题与挑战，播放器、键盘和偏好设置 | [app.js](../app.js) |
-| 频段、峰值、切歌过渡与宽屏波形 | [spectrum.js](../spectrum.js) |
-| 头像、图标、标签页图标与网站分享卡片 | [assets/](../assets/) |
+| 自我介绍、兴趣、参赛记录、外链、歌单 | [src/index.html](../src/index.html) |
+| Pink、Purple、Cyan 配色，手机布局与动效 | [src/styles.css](../src/styles.css) |
+| 约会灵感、开场白、问题与挑战，播放器、键盘和偏好设置 | [src/app.js](../src/app.js) |
+| 频段、峰值、切歌过渡与宽屏波形 | [src/spectrum.js](../src/spectrum.js) |
+| 歌单音频、各平台的独立图标 | [src/assets/audio/](../src/assets/audio/) · [src/assets/icons/](../src/assets/icons/) |
+| 头像、标签页图标、分享卡片与生成的合图 | [src/assets/](../src/assets/) |
+| 历史图片原件 | [originals/](../originals/) |
 | 媒体处理、构建和本地预览 | [tools/](../tools/) |
+| 源码预览、发布文件和播放器检查 | [tests/](../tests/) |
 | README 封面、GitHub 分享卡片与页面截图 | [docs/images/](images/) |
 
-改个人资料时，记得核对 `index.html` 头部的描述、Open Graph、Twitter 卡片和 JSON-LD。结构化数据里的 `Person.sameAs` 应与「我的链接」一致。
+改个人资料时，记得核对 `src/index.html` 头部的描述、Open Graph、Twitter 卡片和 JSON-LD。结构化数据里的 `Person.sameAs` 应与「我的链接」一致。
 
 修改内联脚本、JSON-LD 或内联样式后，运行 `npm run sync:csp`，让源文件中的内容安全策略匹配新内容。发布构建还会按最终 HTML 重新计算一次。
 
@@ -24,10 +27,10 @@
 
 ### 只改曲名、艺人或顺序
 
-[歌单源文件](../index.html)中的 `#musicLibrary` 同时供播放器、无脚本页面、[预览服务器](../tools/serve.cjs)和[构建脚本](../tools/build.cjs)使用。曲名写在链接文字里，艺人填在 `data-artist`，播放顺序取决于链接顺序。
+[歌单源文件](../src/index.html)中的 `#musicLibrary` 同时供播放器、无脚本页面、[预览服务器](../tools/serve.cjs)和[构建脚本](../tools/build.cjs)使用。曲名写在链接文字里，艺人填在 `data-artist`，播放顺序取决于链接顺序。
 
 ```html
-<li><a href="2.mp3" data-wave="1" data-seconds="299" data-artist="dj TAKA">True Blue</a></li>
+<li><a href="assets/audio/2.mp3" data-wave="1" data-seconds="299" data-artist="dj TAKA">True Blue</a></li>
 ```
 
 - 调整顺序时，连同属性一起移动整条 `<li>`。首曲有变化时，同步更新 `#trackName` 里的初始曲名和版本名。
@@ -36,8 +39,8 @@
 
 ### 更换音频或平台图标
 
-1. 把 MP3 放在仓库根目录。文件名使用不重复的正整数，如 `12.mp3`。新增曲目时先在歌单中填写链接、艺人和曲名。
-2. 平台图标放在 `assets/`，格式为 WebP。使用边长为偶数、最大 64 × 64 像素的正方形。在 `#linksGrid` 中引用各自的图标。
+1. 把 MP3 放在 `src/assets/audio/`，文件名使用不重复的正整数。以第 12 首歌为例，在歌单里填写 `href="assets/audio/12.mp3"`、艺人和曲名。构建后它的公开地址为 `/12.mp3`。
+2. 平台图标放在 `src/assets/icons/`。使用边长为偶数、最大 64 × 64 像素的正方形 WebP。在 `#linksGrid` 中引用对应文件，例如 `src="assets/icons/github.webp"`。
 3. 确认本机能运行 `ffmpeg`、`ffprobe` 和 ImageMagick 7 的 `magick`，再执行以下命令。
 
 ```sh
@@ -48,12 +51,12 @@ npm run prepare:media
 
 | 文件 | 生成内容 |
 | --- | --- |
-| [index.html](../index.html) | 每首歌对应的波形行号和时长 |
-| [assets/channels.webp](../assets/channels.webp) | 无损图标合图，生成时逐像素校验可见颜色和透明度 |
-| [assets/waves.webp](../assets/waves.webp) | 每首歌一行的音量包络 |
-| [tools/media.json](../tools/media.json) | 文件名、行序、尺寸或时长，以及 SHA-256 摘要 |
+| [src/index.html](../src/index.html) | 每首歌对应的波形行号和时长 |
+| [src/assets/channels.webp](../src/assets/channels.webp) | 无损图标合图，生成时逐像素校验可见颜色和透明度 |
+| [src/assets/waves.webp](../src/assets/waves.webp) | 每首歌一行的音量包络 |
+| [tools/media.json](../tools/media.json) | 相对 `src/` 的路径、行序、尺寸或时长，以及 SHA-256 摘要 |
 
-发布构建按文件名和摘要匹配素材。如果只换了源文件，未重新生成合图，变更的图标会单独加载，变更的曲目会暂时失去预计算时长和波形。若合图本身与清单不匹配，构建会报错，重新生成后再构建。
+[路径与歌单规则](../tools/files.cjs)供媒体工具、预览服务器和构建脚本共用。发布构建按文件名和摘要匹配素材。如果只换了源文件，未重新生成合图，变更的图标会单独加载，变更的曲目会暂时失去预计算时长和波形。若合图本身与清单不匹配，构建会报错，重新生成后再构建。
 
 ## 播放器的三种图形
 
@@ -63,7 +66,7 @@ npm run prepare:media
 | 宽屏播放器中间的曲线 | 同一次采样的时域数据 | 支持悬停的宽屏设备启用氛围动效时，随节拍向两侧传出微光 |
 | 进度条上方的波形预览 | 从整首歌预先计算的音量包络 | 进度条可用后，鼠标悬停或手指拖动时显示 |
 
-[媒体工具](../tools/prepare-media.cjs)把每首歌解码为 8 kHz 单声道采样，均分为 320 段。每段计算均方根值，再以该曲第 98 百分位为基准归一化。[样式](../styles.css)只在预览时用 84 × 22 像素的窗口显示目标位置附近的片段。进度条底色标出当前播放点所在的连续缓冲区。
+[媒体工具](../tools/prepare-media.cjs)把每首歌解码为 8 kHz 单声道采样，均分为 320 段。每段计算均方根值，再以该曲第 98 百分位为基准归一化。[样式](../src/styles.css)只在预览时用 84 × 22 像素的窗口显示目标位置附近的片段。进度条底色标出当前播放点所在的连续缓冲区。
 
 频谱分析与音频输出分开。分析器不可用时仍可原生播放，Canvas 不可用时用 HTML 柱条绘制频谱。页面进入后台会停止绘制，静音或音量归零后会等峰值消退再停止采样。
 
@@ -76,7 +79,9 @@ npm run prepare:media
 
 ## 构建与部署
 
-推荐 Node.js 24，与 [netlify.toml](../netlify.toml) 保持一致。先停止占用同一端口的源码预览，再在仓库根目录运行以下命令。
+**直接部署**　从 [最新 Release](https://github.com/CARL-JOSEPH-LEE/Website/releases/latest) 下载 `*-dist.zip` 和 `SHA256SUMS.txt`，核对压缩包的 SHA-256 后解压。将 `index.html`、`assets/` 和同级的其他文件一起发布到站点根目录。压缩包已包含 11 首歌和 Netlify 的 `_headers` 配置。
+
+**从源码构建**　推荐 Node.js 24，与 [netlify.toml](../netlify.toml) 保持一致。先停止占用同一端口的源码预览，再在仓库根目录运行以下命令。
 
 ```sh
 npm ci --omit=dev
@@ -90,7 +95,7 @@ npm run preview
 
 - **发布文件**　esbuild 只在构建时压缩 JS 和 CSS、转换脚本语法。构建会生成带内容哈希的资源和文本的 Brotli、gzip 副本。重复构建时按块比较音频，只重写有变化的 MP3。
 - **缓存**　生成的 `_headers` 要求 HTML 重新验证，带哈希的资源可缓存一年，MP3 可缓存一天。Netlify 负责线上压缩协商与音频分段传输。
-- **换域名**　同步修改 [index.html](../index.html) 中的 canonical、分享信息和结构化数据，以及 [robots.txt](../robots.txt)、[sitemap.xml](../sitemap.xml)、[构建脚本](../tools/build.cjs)和[站点检查](../tests/site.test.cjs)里的网址。更新后运行 `npm run sync:csp`。
+- **换域名**　同步修改 [src/index.html](../src/index.html) 中的 canonical、分享信息和结构化数据，以及 [src/robots.txt](../src/robots.txt)、[src/sitemap.xml](../src/sitemap.xml)、[构建脚本](../tools/build.cjs)和[站点检查](../tests/site.test.cjs)里的网址。更新后运行 `npm run sync:csp`。
 
 ### 读取构建体积
 
@@ -126,4 +131,4 @@ npm run test:browser
 
 [宽幅封面](images/cover.jpg)和 [GitHub 分享图](images/social-preview.jpg)中的 11 道星环取自歌单里 11 首曲子的音量包络，每首 320 段。图片是静态快照，更新曲目时不会自动重绘。更换 GitHub 分享图后，还需在仓库的 **Settings → General → Social preview** 中上传新图。
 
-网站分享时使用 [assets/share-card.jpg](../assets/share-card.jpg)。仓库的 `docs/` 和根目录历史 JPG、PNG 均不进入网站构建产物。
+网站分享时使用 [src/assets/share-card.jpg](../src/assets/share-card.jpg)。[docs/](./) 和 [originals/](../originals/) 下的图片均不进入网站构建产物。

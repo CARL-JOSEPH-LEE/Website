@@ -1,6 +1,6 @@
 {
   "name": "dj-carl-little-universe",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "scripts": {
     "dev": "node tools/serve.cjs",
