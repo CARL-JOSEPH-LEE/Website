@@ -8,49 +8,55 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://8sora8.com/">▶ Visit 8sora8.com</a></strong> · <a href="#run-locally">Run locally</a> · <a href="../README.md" lang="zh-CN">简体中文</a>
+  <strong><a href="https://8sora8.com/">▶ Visit 8sora8.com</a></strong> · <a href="#run-locally">Run locally</a> · <a href="https://github.com/CARL-JOSEPH-LEE/Website/releases/latest">Download the site</a> · <a href="../README.md" lang="zh-CN">简体中文</a>
 </p>
 
 # DJCARL · Little Universe
 
-I'm DJCARL (李忠恕). I write code, compete in programming contests and write poetry. If you want to know what I listen to, press **▶** at the bottom of [my homepage](https://8sora8.com/).
+I’m DJCARL (李忠恕). I write code, compete in programming contests and write poetry. At the bottom of [my homepage](https://8sora8.com/) there’s a little radio with 11 tracks I’ve picked.
 
-The first track is *ENDLESS DREAM* by shiki. Click the **track title** to open the 11-song playlist. For a quieter ending, skip to Nobuyuki Tsujii playing Ravel’s *Jeux d’eau*.
+If you only have a minute, try [*Healing Dream* by Sunday Club at **1:48**](https://8sora8.com/#track=9&t=108). Press **▶** when you’re ready. For the full playlist, start with [*ENDLESS DREAM* by shiki](https://8sora8.com/#track=1) and finish with [Nobuyuki Tsujii playing Ravel’s *Jeux d’eau*](https://8sora8.com/#track=11).
 
 > Each of the 11 rings on the cover traces the changing volume of one track.
 
-## Listening guide
+## Share a moment in a song
 
-<a href="https://8sora8.com/"><img src="images/desktop.jpg" width="100%" alt="The Purple desktop theme. The player shows a live spectrum at 1:48 and a waveform preview at 3:00."></a>
+<a href="https://8sora8.com/#track=9&amp;t=155"><img src="images/desktop.jpg" width="100%" alt="The Purple desktop theme. Healing Dream is playing at 2:35, with a waveform preview at 9:47."></a>
 
-The song is playing at **1:48**. Hovering over **3:00** shows the dynamics of that passage while the song keeps playing. On a phone, drag the slider to preview and release to seek.
+In the screenshot, the song is playing at **2:35**. Hovering over **9:47** shows the waveform there while the song keeps playing. On a phone, drag to preview and release to seek.
 
-- Pick **Pink**, **Purple** or **Cyan** at the top of the page. The playlist also has volume, mute and motion controls. The main spectrum stays visible when you turn decorative effects off.
-- In the playlist, use the arrow keys to move, `Home` or `End` to jump, `Enter` to play and `Esc` to close.
-- Browse the links to code, competitions and poetry. The Chinese-language prompts offer date ideas, conversation starters and challenges, each shuffled in separate rounds.
+- **Share a track or a timestamp.** Tap the track title to open the playlist. Choose **复制歌曲链接** to share the whole song or **复制 2:35** to share [the moment shown above](https://8sora8.com/#track=9&t=155). The listener presses play to start.
+- **Pick up where you left off.** Open [the homepage](https://8sora8.com/) again in the same browser to resume. A shared link takes precedence over the saved position.
+- **Choose a playback mode.** Switch between repeat all, repeat one and shuffle. Shuffle plays each track once per round. Previous takes you back through the tracks you heard.
 
 <details>
 <summary><strong>On a phone</strong> · Profile, playlist and conversation prompts</summary>
 
 <p align="center">
-  <img src="images/pink.jpg" width="32%" alt="Pink theme with a night market date idea">
-  <img src="images/purple.jpg" width="32%" alt="Purple theme showing all 11 tracks and playback settings">
-  <img src="images/cyan.jpg" width="32%" alt="Cyan theme with a conversation prompt and live spectrum">
+  <img src="images/pink.jpg" width="32%" alt="Pink theme with a ringed planet and a coffee date suggestion">
+  <img src="images/purple.jpg" width="32%" alt="Purple playlist with shuffle, a share button for 1:48 and volume controls">
+  <img src="images/cyan.jpg" width="32%" alt="Cyan theme with personal links, a conversation prompt and live spectrum">
 </p>
 
 </details>
 
-## How it works
+## While you listen
 
-The site runs on HTML, CSS and vanilla JavaScript. All runtime assets come from the same origin. Preferences stay in local storage. With JavaScript disabled, the profile, links and direct audio links remain available.
+- Pick **Pink**, **Purple** or **Cyan** at the top. The playlist has volume, mute and motion controls. Turning off decorative effects keeps the main spectrum visible.
+- Use the arrow keys in the track list, `Home` or `End` to jump, `Enter` to play and `Esc` to close.
+- Explore my code, competitions and poetry. The Chinese prompts include date ideas, conversation starters and challenges you can copy.
 
-| When | What loads |
+## What loads when
+
+The site uses HTML, CSS and vanilla JavaScript. Preferences and playback position stay in your browser. Opening a shared link or browsing the playlist makes no audio request. With JavaScript disabled, the profile, personal links and direct audio links remain available.
+
+| Action | Resources |
 | --- | --- |
-| First visit | HTML, CSS, the main script, the avatar and a single sheet of 11 icons. **5 requests, about 36.5 KiB** with Brotli and WebP. |
-| Playback | The selected MP3. Once playback starts, [the visualizer](../src/spectrum.js) can use Web Audio and Canvas to draw 28 frequency bands in real time. |
-| Seek preview | A [1,974-byte waveform sheet](../src/assets/waves.webp) shared by all tracks. [The media tool](../tools/prepare-media.cjs) measures 320 intervals per song ahead of time. |
+| Open the page | HTML, CSS, the main script, the avatar and one sheet of 11 icons. **5 requests**, about **33.4 KiB** at 1× or **37.4 KiB** on higher-density screens. |
+| Press play | The selected MP3. Where Web Audio is available, the [visualizer](../src/spectrum.js) draws 28 frequency bands in real time. |
+| Preview a passage | A [1,974-byte waveform sheet](../src/assets/waves.webp) shared by all tracks. The [media tool](../tools/prepare-media.cjs) measures 320 intervals per song ahead of time. |
 
-The initial size comes from `page` in `dist/build-manifest.json`. It excludes headers, music, the visualizer and the preview sheet. Opening the playlist alone makes no audio request.
+The initial sizes come from `page` in the [live build manifest](https://8sora8.com/build-manifest.json) and assume Brotli and WebP. They exclude HTTP headers and the on-demand resources in the last two rows.
 
 ## Run locally
 
@@ -66,7 +72,7 @@ Open [http://127.0.0.1:4173/](http://127.0.0.1:4173/). Use HTTP or HTTPS for Web
 
 ## Deploy
 
-For a ready-to-deploy copy, download `*-dist.zip` from the [latest release](https://github.com/CARL-JOSEPH-LEE/Website/releases/latest). Extract it and publish the folder containing `index.html` on a static host.
+Download `*-dist.zip` and `SHA256SUMS.txt` from the [latest release](https://github.com/CARL-JOSEPH-LEE/Website/releases/latest). Verify the SHA-256 checksum, extract the archive and publish the folder containing `index.html` on a static host.
 
 To build from source and preview the result, stop the dev server first.
 
@@ -76,6 +82,6 @@ npm run build
 npm run preview
 ```
 
-Netlify builds `main` and publishes `dist/`. See the [development guide in Chinese](development.md) for playlist edits, media preparation, deployment and checks.
+Netlify builds `main` and publishes `dist/`. To make a deployment archive locally, run `npm ci` with development dependencies and then `npm run release:pack`. The ZIP and checksum will be in `release/`. See the [development guide in Chinese](development.md) for playlist edits, media preparation and checks.
 
 The [MIT license](../LICENSE) covers the code. Audio, avatars and third-party icons have separate rights. Use assets you have permission to publish.

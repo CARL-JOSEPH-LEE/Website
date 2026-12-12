@@ -4,7 +4,7 @@ const path = require('node:path');
 const { pipeline } = require('node:stream/promises');
 const { securityPolicy, securityHeaders, cacheControl } = require('./build.cjs');
 const { srcDir, distDir, imageFiles, imagePath, trackFiles } = require('./files.cjs');
-const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.mp3': 'audio/mpeg', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8' };
+const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.mp3': 'audio/mpeg', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8', '.json': 'application/json; charset=utf-8' };
 
 function parseRange(value, size) {
   const match = /^bytes=(\d*)-(\d*)$/.exec(value || '');
@@ -31,6 +31,8 @@ async function startServer({ production = false, root = production ? distDir : s
   root = path.resolve(root);
   // Explicit public-file inventory also checks exact case on Windows.
   const publicFiles = new Set((await fsp.readdir(root)).filter(name => /^(index\.html|(?:app|spectrum|styles)(?:\.[a-f0-9]{12})?\.(?:js|css)|LICENSE|robots\.txt|sitemap\.xml)$/.test(name)));
+  if (!production) publicFiles.add('listening.js');
+  else publicFiles.add('build-manifest.json');
   const catalogue = html => new Set(trackFiles(html, { production }));
   let tracks = catalogue(await fsp.readFile(path.join(root, 'index.html'), 'utf8'));
   for (const name of await imageFiles(root)) publicFiles.add(name);

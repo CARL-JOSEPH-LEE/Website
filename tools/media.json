@@ -59,7 +59,12 @@
         "size": 64,
         "sha256": "70e8900d2304125b5a147a5d14fea780dae71ae7242a7b94e63282db6211ef1d"
       }
-    ]
+    ],
+    "compact": {
+      "tile": 26,
+      "name": "assets/channels-1x.webp",
+      "sha256": "69032333adcebd7d7be400cb45f470037369a3dcb4973ffcd17366d7373ef1c9"
+    }
   },
   "waves": {
     "name": "assets/waves.webp",

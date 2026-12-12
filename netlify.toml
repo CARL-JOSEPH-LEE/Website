@@ -6,5 +6,5 @@
 
 [build.environment]
   NODE_VERSION = "24"
-  # Install the pinned esbuild build dependency; skip Playwright on Netlify.
+  # Only esbuild is needed. Browser checks and release packaging stay local.
   NODE_ENV = "production"

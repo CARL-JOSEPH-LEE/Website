@@ -167,7 +167,8 @@ withTestSite(async ({ origin }) => {
       await p.locator('#copyLineBtn').click();
       await p.waitForFunction(() => !!window.__legacyCopied);
       assert((await p.evaluate(() => window.__legacyCopied.value)).length > 0);
-      assert.equal(await p.locator('#toast').textContent(), '已复制：去发给TA');
+      assert.equal(await p.locator('#toast').textContent(), '已复制');
+      assert.equal(await p.locator('#ideaTitle').textContent(), await p.evaluate(() => window.__legacyCopied.value));
       assert.equal(await p.locator('textarea').count(), 0);
       assert.deepEqual(localErrors, []);
       await legacyCopy.close();
@@ -367,7 +368,10 @@ withTestSite(async ({ origin }) => {
     });
     await check('Track persistence, native ended event and 11-to-1 wraparound', async () => {
       await buttonClick('#musicToggle');
-      await page.evaluate(() => localStorage.setItem('trackIndex', '11'));
+      await page.evaluate(() => {
+        localStorage.removeItem('radioBookmark'); // migrate a v1.2 value
+        localStorage.setItem('trackIndex', '11');
+      });
       await page.reload({ waitUntil: 'networkidle' });
       assert.equal(await page.locator('#trackName').textContent(), "水の戯れ（ラヴェル） (水之嬉戏（拉威尔作曲）)");
       assert.equal(await page.locator('audio').getAttribute('src'), null);
@@ -430,6 +434,32 @@ withTestSite(async ({ origin }) => {
         }
         await playlist.close();
       }
+    });
+    await check('A shared moment waits for play and keeps song and timestamp links distinct', async () => {
+      const sharing = await newContext();
+      const p = await sharing.newPage();
+      const link = `${origin}/#track=9`;
+      await p.goto(link + '&t=108');
+      assert.equal(await p.locator('#trackName').textContent(), 'Healing Dream');
+      assert.equal(await p.locator('#musicState').textContent(), '从 1:48 听起');
+      await p.evaluate(() => {
+        Object.defineProperty(navigator, 'clipboard', { value: { writeText: async value => { window.__link = value; } } });
+      });
+      await p.locator('#radioLink').click();
+      for (const [button, expected] of [['#copySong', link], ['#copyMoment', link + '&t=108']]) {
+        await p.locator(button).click();
+        assert.equal(await p.evaluate(() => window.__link), expected);
+      }
+      await p.keyboard.press('Escape');
+      assert.equal(await p.evaluate(() => document.activeElement.id), 'radioLink');
+      assert.equal(await p.locator('audio').getAttribute('src'), null);
+      assert.equal(await p.evaluate(() => localStorage.getItem('radioBookmark')), null);
+      await p.locator('#musicToggle').click();
+      await p.waitForFunction(() => {
+        const audio = document.querySelector('audio');
+        return !audio.paused && !audio.seeking && audio.currentTime > 108 && audio.currentSrc.endsWith('/9.mp3');
+      });
+      await sharing.close();
     });
     await check('Seek works with native keyboard and touch input while paused without starting another track', async () => {
       // Chromium touch emulation verifies input wiring; it is not a claim of real-device coverage.
@@ -515,6 +545,7 @@ withTestSite(async ({ origin }) => {
       await page.evaluate(() => {
         localStorage.setItem('mood', '__proto__');
         localStorage.setItem('trackIndex', '-99');
+        localStorage.setItem('radioBookmark', '#track=999&t=300');
         localStorage.setItem('musicVolume', 'NaN');
         localStorage.setItem('musicMuted', '__proto__');
         localStorage.setItem('effects', 'unexpected');
@@ -633,7 +664,8 @@ withTestSite(async ({ origin }) => {
         assert(await p.locator('#eq').evaluate(el => el.getBoundingClientRect().width >= 64));
         const progress = await p.locator('.bar').boundingBox();
         const playControl = await p.locator('#musicToggle').boundingBox();
-        assert(progress.x + progress.width <= playControl.x);
+        assert(progress.x + progress.width <= playControl.x || progress.y >= playControl.y + playControl.height,
+          'The full-width phone rail must stay below the transport controls');
         for (const id of ['#musicToggle', '#nextTrack']) {
           const rect = await p.locator(id).boundingBox();
           assert(rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= width && rect.y + rect.height <= height);

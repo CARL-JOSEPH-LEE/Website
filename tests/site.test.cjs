@@ -50,6 +50,10 @@ test('Source preview resolves the site from src/ and serves only catalogue audio
 test('Published assets, compression, caching and audio streaming', t => withTestSite(async ({ outDir, manifest, origin }) => {
   const html = await fs.readFile(path.join(outDir, 'index.html'), 'utf8');
   await t.test('Every local HTML reference exists with exact filename case', async () => {
+    assert.equal(manifest.version, require('../package.json').version);
+    const served = await get(origin, 'build-manifest.json');
+    assert.deepEqual(JSON.parse(served.data), manifest);
+    assert.doesNotMatch(html, /src="listening\.js"/);
     const refs = [...html.matchAll(/(?:src|href)="([^"#]+)"|url\('([^']+)'\)/g)].map(match => match[1] || match[2]);
     for (const ref of refs.filter(ref => !/^(?:https?:|data:image\/webp;base64,)/.test(ref))) {
       assert(manifest.files.includes(ref), `Missing published reference: ${ref}`);
@@ -105,15 +109,19 @@ test('Published assets, compression, caching and audio streaming', t => withTest
     const source = await fs.readFile(path.join(srcDir, 'index.html'), 'utf8');
     const css = await fs.readFile(path.join(outDir, manifest.files.find(file => file.endsWith('.css'))), 'utf8');
     const published = sheet => sheet.name.replace('.webp', `.${sheet.sha256.slice(0, 12)}.webp`);
-    for (const sheet of [icons, waves]) {
+    for (const sheet of [icons, icons.compact, waves]) {
       const data = await fs.readFile(path.join(outDir, published(sheet)));
       assert.equal(sha(data), sheet.sha256);
       assert.equal(data.toString('ascii', 12, 16), 'VP8L');
       const bits = data.readUInt32LE(21);
       const width = 1 + (bits & 16383), height = 1 + ((bits >>> 14) & 16383);
-      assert.equal(width, sheet === icons ? icons.tile : 1044);
-      assert.equal(height, sheet.rows.length * (sheet === icons ? icons.tile : 22));
+      assert.equal(width, sheet === waves ? 1044 : sheet.tile);
+      assert.equal(height, sheet === waves ? waves.rows.length * 22 : icons.rows.length * sheet.tile);
     }
+    const sourceTag = `<source media="(max-resolution:1dppx)" srcset="${published(icons.compact)}">`;
+    assert.equal(html.split(sourceTag).length - 1, icons.rows.length);
+    assert.match(css, /@media\s*\(max-resolution:1dppx\)\{\.ico img\[class\]/);
+    assert.equal(icons.compact.tile, 26);
     const names = [...source.matchAll(/<img src="([^"]+)"/g)].map(match => match[1]);
     assert.equal((html.match(/<img\b/g) || []).length, names.length);
     assert.deepEqual([...manifest.page.packedIcons].sort(), [...names].sort());
@@ -205,13 +213,16 @@ test('Published assets, compression, caching and audio streaming', t => withTest
     const { index, app, styles, spectrum } = manifest.transfers;
     const initialText = index.brotliBytes + app.brotliBytes + styles.brotliBytes;
     assert.equal(initialText + spectrum.brotliBytes, manifest.text.brotliBytes);
-    const icons = manifest.files.filter(file => file.endsWith('.webp') && !file.startsWith('assets/waves.'));
-    const images = await Promise.all(icons.map(file => fs.stat(path.join(outDir, file))));
-    const initial = initialText + images.reduce((sum, image) => sum + image.size, 0);
-    assert.equal(manifest.page.brotliBytes, initial);
-    assert.equal(manifest.page.requests, images.length + 3);
+    const files = manifest.files.filter(file => file.endsWith('.webp') && !file.startsWith('assets/waves.'));
+    for (const [metric, unused] of [['brotliBytes', 'assets/channels.'], ['highDpiBytes', 'assets/channels-1x.']]) {
+      const images = await Promise.all(files.filter(file => !file.startsWith(unused)).map(file => fs.stat(path.join(outDir, file))));
+      const initial = initialText + images.reduce((sum, image) => sum + image.size, 0);
+      assert.equal(manifest.page[metric], initial);
+      assert.equal(manifest.page.requests, images.length + 3);
+      assert(initial < 38 * 1024, `Initial page with WebP assets exceeds 38 KiB: ${initial}`);
+    }
+    assert(manifest.page.brotliBytes < 34 * 1024);
     assert(manifest.page.requests <= 5, 'Avoid unnecessary cold image requests');
-    assert(initial < 38 * 1024, `Initial page with WebP assets exceeds 38 KiB: ${initial}`);
   });
   await t.test('Hashed assets are immutable; HTML revalidates with ETag', async () => {
     const page = await get(origin, '/');

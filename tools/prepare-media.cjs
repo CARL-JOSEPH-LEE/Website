@@ -13,6 +13,9 @@ const source = read('index.html').toString('utf8');
 const icons = [...new Set([...source.matchAll(/<img\b[^>]*\ssrc="(assets\/icons\/[a-z0-9-]+\.webp)"/g)].map(match => match[1]))];
 const songs = trackFiles(source);
 const tile = 64;
+// The 28px icon has a one-pixel border. Rasterise its actual content box once
+// for 1x displays. Higher densities still get every original source pixel.
+const compactTile = 26;
 
 function encode(name, width, height, pixels, rows) {
   const data = run('magick', ['-size', `${width}x${height}`, '-depth', '8', 'rgba:-', '-strip', '-quality', '100',
@@ -32,18 +35,22 @@ function encode(name, width, height, pixels, rows) {
 
 function packIcons() {
   const pixels = Buffer.alloc(tile * tile * icons.length * 4);
+  const compact = [];
   const rows = icons.map((name, row) => {
     const [size, height] = run('magick', ['identify', '-format', '%w %h', name]).toString().split(' ').map(Number);
     const inset = (tile - size) / 2;
     if (size !== height || !Number.isInteger(inset) || inset < 0) throw new Error(`Expected an even square icon up to ${tile}px: ${name}`);
     const rgba = run('magick', [name, '-depth', '8', 'rgba:-']);
+    compact.push(run('magick', [name, '-filter', 'Lanczos', '-resize', `${compactTile}x${compactTile}`, '-depth', '8', 'rgba:-']));
     for (let y = 0; y < size; y++) {
       const start = ((tile * row + y + inset) * tile + inset) * 4;
       rgba.copy(pixels, start, y * size * 4, (y + 1) * size * 4);
     }
     return { name, size, sha256: digest(read(name)) };
   });
-  return { tile, ...encode('assets/channels.webp', tile, tile * icons.length, pixels, rows) };
+  const full = encode('assets/channels.webp', tile, tile * icons.length, pixels, rows);
+  const small = encode('assets/channels-1x.webp', compactTile, compactTile * icons.length, Buffer.concat(compact));
+  return { tile, ...full, compact: { tile: compactTile, ...small } };
 }
 
 function packEnvelopes() {
@@ -83,8 +90,11 @@ function packEnvelopes() {
   return encode('assets/waves.webp', width, height * songs.length, pixels, rows);
 }
 
-const manifest = { icons: packIcons(), waves: packEnvelopes() };
+const manifest = { icons: packIcons(), waves: process.argv.includes('--icons-only')
+  ? JSON.parse(fs.readFileSync(path.join(__dirname, 'media.json'), 'utf8')).waves
+  : packEnvelopes() };
 fs.writeFileSync(path.join(__dirname, 'media.json'), JSON.stringify(manifest, null, 2) + '\n');
+if (process.argv.includes('--icons-only')) return;
 // Keep the source preview usable without a media service or a build step.
 const catalogue = source.replace(/href="([^"]+\.mp3)"(?: data-wave="\d+" data-seconds="\d+")?/g, (_, name) => {
   const row = manifest.waves.rows.findIndex(song => song.name === name);

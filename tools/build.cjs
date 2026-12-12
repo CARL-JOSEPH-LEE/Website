@@ -5,6 +5,7 @@ const crypto = require('node:crypto');
 const zlib = require('node:zlib');
 const { promisify } = require('node:util');
 const { project, srcDir, distDir, trackFiles, imageFiles } = require('./files.cjs');
+const { version } = require('../package.json');
 const brotli = promisify(zlib.brotliCompress);
 const gzip = promisify(zlib.gzip);
 const fingerprint = (name, data) => {
@@ -36,28 +37,38 @@ function refreshInlineHashes(html) {
   return html.replace(original, policy);
 }
 
-// One lossless strip serves all published channel icons. Original files stay
+// The browser selects one of two lossless strips. Original files stay
 // independently editable. A changed icon immediately falls back to its own URL
 // until the author regenerates the strip, even if two icons swap positions.
 const digest = data => crypto.createHash('sha256').update(data).digest('hex');
 async function useIconSheet(html, styles, images, sheet) {
   const packed = [];
   const rules = [];
+  const query = '(max-resolution:1dppx)';
   const data = await fs.readFile(path.join(srcDir, sheet.name));
-  if (digest(data) !== sheet.sha256) throw new Error('Invalid icon sheet. Run npm run prepare:media.');
+  const small = await fs.readFile(path.join(srcDir, sheet.compact.name));
+  if (digest(data) !== sheet.sha256 || digest(small) !== sheet.compact.sha256) {
+    throw new Error('Invalid icon sheet. Run npm run prepare:media -- --icons-only.');
+  }
   for (const [row, icon] of sheet.rows.entries()) {
     const source = images.get(icon.name);
     if (!source || digest(source) !== icon.sha256 || styles.includes(icon.name)) continue;
-    const tag = `<img src="${icon.name}"`;
-    if (!html.includes(tag) || html.indexOf(icon.name) !== html.lastIndexOf(icon.name)) continue;
+    const start = html.indexOf(`<img src="${icon.name}"`);
+    if (start < 0 || html.indexOf(icon.name) !== html.lastIndexOf(icon.name)) continue;
+    const tag = html.slice(start, html.indexOf('>', start) + 1);
     const size = Number((100 * sheet.tile / icon.size).toFixed(6));
     const y = Number((100 * row / Math.max(sheet.rows.length - 1, 1)).toFixed(6));
-    html = html.replace(tag, `<img class="ch${row}" src="${sheet.name}"`);
+    const img = tag.replace('<img ', `<img class="ch${row}" `).replace(icon.name, sheet.name);
+    html = html.replace(tag, `<picture><source media="${query}" srcset="${sheet.compact.name}">${img}</picture>`);
     rules.push(`.ico .ch${row}{width:${size}%;height:${size}%;object-position:50% ${y}%}`);
     images.delete(icon.name);
     packed.push(icon.name);
   }
-  if (packed.length) images.set(sheet.name, data);
+  if (packed.length) {
+    images.set(sheet.name, data);
+    images.set(sheet.compact.name, small);
+    rules.push(`.ico picture{display:contents}@media ${query}{.ico img[class]{width:100%;height:100%}}`);
+  }
   return { html, styles: styles + '\n' + rules.join('\n'), packed };
 }
 
@@ -202,7 +213,11 @@ async function build(outDir = distDir) {
     images.delete('assets/favicon.webp');
   }
   const sheet = await useIconSheet(html, styles, images, media.icons);
-  html = sheet.html;
+  // Keep file:// source preview functional without a module loader. In a
+  // deployment both classic scripts share a single parse and cache entry.
+  const stationTag = '<script defer src="listening.js"></script>';
+  if (!sheet.html.includes(stationTag)) throw new Error('Missing listening.js before app.js');
+  html = sheet.html.replace(stationTag, '');
   styles = sheet.styles;
   for (const [name, data] of images) {
     const hashed = fingerprint(name.replace('assets/icons/', 'assets/'), data);
@@ -212,7 +227,12 @@ async function build(outDir = distDir) {
   const rewriteAssets = text => { for (const [name, hashed] of names) text = text.replaceAll(name, hashed); return text; };
   for (const name of ['app.js', 'spectrum.js', 'styles.css']) {
     const javascript = name.endsWith('.js');
-    const source = (javascript ? await fs.readFile(path.join(srcDir, name), 'utf8') : styles).replace(/\r\n?/g, '\n');
+    let source = javascript ? await fs.readFile(path.join(srcDir, name), 'utf8') : styles;
+    if (name === 'app.js') {
+      const listening = await fs.readFile(path.join(srcDir, 'listening.js'), 'utf8');
+      source = `(() => {\n"use strict";\n${listening}\n${source}\n})();`;
+    }
+    source = source.replace(/\r\n?/g, '\n');
     const optimized = await transform(javascript ? source : rewriteAssets(source), {
       loader: javascript ? 'js' : 'css',
       charset: 'utf8',
@@ -221,6 +241,7 @@ async function build(outDir = distDir) {
       // Preserve CSS syntax, selector order and old-WebView fallbacks exactly.
       // JavaScript is parsed and safely lowered; no runtime library is added.
       ...(javascript ? {
+        define: { module: 'undefined' },
         target: ['chrome80', 'edge80', 'firefox78', 'safari13.1'],
         minifyIdentifiers: true,
         minifySyntax: true,
@@ -290,16 +311,18 @@ async function build(outDir = distDir) {
   await write('index.html.gz', pageRepresentations.gz, stamp);
   // Comparable full-page cold transfer for a WebP-capable browser. The PNG
   // fallback, social card, on-demand waveform, spectrum and songs are separate paths.
-  const pageImages = [...images].filter(([name]) => name.endsWith('.webp') && name !== media.waves.name);
+  const pageImages = [...images].filter(([name]) => name.endsWith('.webp') && name !== media.waves.name && name !== media.icons.name);
   const pageText = ['index', 'styles', 'app'];
+  const standard = pageText.reduce((sum, key) => sum + transfers[key].brotliBytes, 0) +
+    pageImages.reduce((sum, [, data]) => sum + data.length, 0);
   const page = {
     requests: pageImages.length + pageText.length,
-    brotliBytes: pageText.reduce((sum, key) => sum + transfers[key].brotliBytes, 0) +
-      pageImages.reduce((sum, [, data]) => sum + data.length, 0),
+    brotliBytes: standard,
+    highDpiBytes: standard + (images.get(media.icons.name)?.length || 0) - (images.get(media.icons.compact.name)?.length || 0),
     packedIcons: sheet.packed,
     waveformBytes: images.get(media.waves.name).length,
   };
-  const result = { files: [...files].sort(), text: { rawBytes, brotliBytes, gzipBytes }, page,
+  const result = { version, files: [...files].sort(), text: { rawBytes, brotliBytes, gzipBytes }, page,
     transfers: Object.fromEntries(Object.entries(transfers).sort(([a], [b]) => a.localeCompare(b))) };
   if (Array.isArray(oldManifest?.files)) await pruneOldAssets(outDir, oldManifest.files, result.files);
   await publish('build-manifest.json', temporary => fs.writeFile(temporary, JSON.stringify(result, null, 2) + '\n', { flag: 'wx' }));

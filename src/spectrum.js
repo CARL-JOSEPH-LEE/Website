@@ -187,7 +187,7 @@ export function createSpectrum(player) {
   const particles = Array.from({ length: 16 }, () => ({ x: 0, y: 0, vx: 0, vy: 0, life: 0 }));
   let particleIndex = 0;
   let lastSpectrumBeat = 0;
-  let spectrumGradients = [];
+  let highlightGradient = null;
   let columnGradient = null;
   let floorGradient = null;
   let segmentPattern = null;
@@ -240,12 +240,12 @@ export function createSpectrum(player) {
         columnPositions[column] = column * spectrumStep + (spectrumStep - spectrumBarWidth) / 2;
       }
       columnGradient = spectrumContext.createLinearGradient(0, 0, spectrumWidth, 0);
-      spectrumGradients = columnColors.map((color, column) => {
+      columnColors.forEach((color, column) => {
         columnGradient.addColorStop((column + .5) / bars.length, color);
-        const gradient = spectrumContext.createLinearGradient(0, spectrumHeight, 0, 0);
-        gradient.addColorStop(0, color); gradient.addColorStop(0.72, color); gradient.addColorStop(1, "#ffffff");
-        return gradient;
       });
+      highlightGradient = spectrumContext.createLinearGradient(0, 0, 0, spectrumHeight * .28);
+      highlightGradient.addColorStop(0, "#fff");
+      highlightGradient.addColorStop(1, "rgba(255,255,255,0)");
       floorGradient = spectrumContext.createLinearGradient(0, 0, spectrumWidth, 0);
       floorGradient.addColorStop(0, "#00e5ff"); floorGradient.addColorStop(0.5, "#ff36bb"); floorGradient.addColorStop(1, "#00e5ff");
       // Segment gaps are static. Rasterize one strip on resize, then reuse it
@@ -319,21 +319,22 @@ export function createSpectrum(player) {
       ctx.rect(x - 1.4, top - .5, barWidth + 2.8, floor - top + 1);
     }
     ctx.fill();
+    // Reuse the same path for colour, highlights and segment lines. The
+    // horizontal gradient already matches the centres of all 28 columns.
     ctx.globalAlpha = 0.92;
     ctx.beginPath();
     for (let column = 0; column < bars.length; column++) {
       const x = columnPositions[column], top = columnTops[column];
-      ctx.fillStyle = spectrumGradients[column];
-      ctx.fillRect(x, top, barWidth, Math.max(1, floor - top));
-      if (segmentPattern) {
-        ctx.rect(x, top + 1, barWidth, Math.max(0, floor - top - 1));
-      } else {
-        for (let y = floor - 3; y > top + 1; y -= 3.5) ctx.rect(x, y, barWidth, 0.7);
-      }
+      ctx.rect(x, top, barWidth, Math.max(1, floor - top));
     }
-    ctx.globalAlpha = 0.34;
-    ctx.fillStyle = segmentPattern || "#09091b";
     ctx.fill();
+    ctx.fillStyle = highlightGradient;
+    ctx.fill();
+    if (segmentPattern) {
+      ctx.globalAlpha = 0.34;
+      ctx.fillStyle = segmentPattern;
+      ctx.fill();
+    }
     ctx.beginPath();
     for (let column = 0; column < bars.length; column++) {
       ctx.rect(columnPositions[column], floor - peaks[columnOrder[column]] * travel - 1.2, barWidth, 1.1);
