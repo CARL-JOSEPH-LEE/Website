@@ -9,6 +9,7 @@ function createTrace(player, samples, floatingPoint) {
   const stride = Math.floor(samples.length / (count * 2));
   const read = floatingPoint ? index => samples[index] : index => (samples[index] - 128) / 128;
   let ctx, ink, mood, lastDraw = 0, unavailable = false;
+  let pulseTime = -Infinity, pulseStrength = 0;
 
   const prepare = () => {
     if (!ctx) {
@@ -48,7 +49,34 @@ function createTrace(player, samples, floatingPoint) {
     ctx.lineWidth = 1.1;
     ctx.stroke();
   };
-  const draw = (time, rms, gain, kick) => {
+  // Two highlights leave the centre on a musical onset. They sample the
+  // current trace, including its vertical displacement, with no extra clock.
+  const drawPulse = (time, beat, kick) => {
+    if (beat && beat - pulseTime > 380 && time - beat < 110 && kick > .25) {
+      pulseTime = beat;
+      pulseStrength = kick;
+    }
+    const phase = (time - pulseTime) / 530;
+    if (phase >= 1) return;
+    ctx.fillStyle = ink;
+    const middle = (count - 1) / 2;
+    for (let trail = 0; trail < 4; trail++) {
+      const age = phase - trail * .034;
+      if (age < 0) break;
+      const distance = middle * age * (1.45 - age * .45);
+      ctx.beginPath();
+      for (let side = -1; side <= 1; side += 2) {
+        const pos = middle + side * distance, i = Math.floor(pos);
+        const x = pos * step, y = mid - curve[i] - (pos - i) * (curve[i + 1] - curve[i]);
+        const radius = 1.7 - .3 * trail;
+        ctx.moveTo(x + radius, y);
+        ctx.arc(x, y, radius, 0, Math.PI * 2);
+      }
+      ctx.globalAlpha = pulseStrength * (1 - phase) / (1 + trail * 1.6);
+      ctx.fill();
+    }
+  };
+  const draw = (time, rms, gain, kick, beat) => {
     if (!wide.matches || unavailable || !player.effectsEnabled() || player.motionQuery.matches ||
         time - lastDraw < (player.constrainedDevice ? 80 : 40) || !prepare()) return;
     lastDraw = time;
@@ -73,8 +101,9 @@ function createTrace(player, samples, floatingPoint) {
     ctx.lineWidth = 4;
     ctx.globalAlpha = .09 + kick * .08;
     ctx.stroke();
+    if (!player.constrainedDevice) drawPulse(time, beat, kick);
   };
-  return { draw, reset: () => { curve.fill(0); lastDraw = 0; } };
+  return { draw, reset: () => { curve.fill(0); lastDraw = 0; pulseTime = -Infinity; } };
 }
 
 // Loaded on first playback. The player owns the audio graph and its lifecycle.
@@ -144,6 +173,7 @@ export function createSpectrum(player) {
   let lastBeat = 0;
   let bassAverage = 0;
   let rmsAverage = 0;
+  let fluxAverage = 0;
   let glowEnergy = 0;
   let kick = 0;
   // One small, pixel-ratio-capped canvas replaces dozens of per-frame style
@@ -387,6 +417,7 @@ export function createSpectrum(player) {
     kick = 0;
     bassAverage = 0;
     rmsAverage = 0;
+    fluxAverage = 0;
     glowEnergy = 0;
     trace.reset();
     dock.classList.remove("visual-active");
@@ -460,15 +491,18 @@ export function createSpectrum(player) {
     const elapsed = lastFrame ? ts - lastFrame : frameInterval;
     lastFrame = ts;
     const muted = player.audio.muted || player.audio.volume === 0;
-    if (muted) waveform.fill(floatSamples ? 0 : 128);
-    else if (floatSamples) analyser.getFloatTimeDomainData(waveform);
-    else analyser.getByteTimeDomainData(waveform);
     const dt = Math.min(elapsed, 64);
     const center = floatSamples ? 0 : 128;
     let squareSum = 0;
-    for (let i = 0; i < waveform.length; i++) {
-      const sample = waveform[i] - center;
-      squareSum += sample * sample;
+    if (muted) {
+      if (!quietMs) waveform.fill(center);
+    } else {
+      if (floatSamples) analyser.getFloatTimeDomainData(waveform);
+      else analyser.getByteTimeDomainData(waveform);
+      for (let i = 0; i < waveform.length; i++) {
+        const sample = waveform[i] - center;
+        squareSum += sample * sample;
+      }
     }
     // Let the last peaks settle. Explicit mute can sleep until volumechange,
     // while a quiet passage still needs occasional input samples.
@@ -482,7 +516,8 @@ export function createSpectrum(player) {
       nextFrame = ts + 50;
       return;
     }
-    analyser.getByteFrequencyData(freq);
+    if (squareSum) analyser.getByteFrequencyData(freq);
+    else if (quietMs === dt) freq.fill(0);
     let arrival = 1;
     if (arrivalElapsed < ARRIVAL_MS) {
       arrivalElapsed = canTransition() ? Math.min(ARRIVAL_MS, arrivalElapsed + dt) : ARRIVAL_MS;
@@ -518,13 +553,19 @@ export function createSpectrum(player) {
     }
     hasSpectrum = true;
 
-    flux /= bars.length;
+    // Compare a transient with the recent spectral change of this recording.
+    // Scale for the analysis interval so a 30Hz phone is not twice as eager.
+    flux /= bars.length * Math.sqrt(Math.max(1, dt * .06));
     const loudness = (1 - Math.exp(-rms * 3.5)) * arrival;
     glowEnergy += (loudness - glowEnergy) * (1 - Math.exp(-dt / 70));
     bassAverage += (bass - bassAverage) * (1 - Math.exp(-dt / 450));
     rmsAverage += (rms - rmsAverage) * (1 - Math.exp(-dt / 550));
-    if (rms > 0.02 && ts - lastBeat > 190 && (flux > 0.018 || (bass > 0.2 && bass > bassAverage * 1.08 && rms > rmsAverage * 1.025))) {
-      kick = (reducedMotion ? 0.45 : 1) * arrival;
+    const onset = flux / Math.max(.016, fluxAverage * 1.55);
+    const thump = rms > rmsAverage * 1.04 ? bass / Math.max(.2, bassAverage * 1.12) : 0;
+    fluxAverage += (flux - fluxAverage) * (1 - Math.exp(-dt / 400));
+    if (rms > .012 && ts - lastBeat > 190 && Math.max(onset, thump) > 1) {
+      const accent = clamp(.34 + .38 * Math.max(onset, thump) + .8 * rms, 0, 1);
+      kick = accent * (reducedMotion ? .45 : 1) * arrival;
       lastBeat = ts;
     } else {
       kick *= Math.exp(-dt / 150);
@@ -540,11 +581,12 @@ export function createSpectrum(player) {
       if (pulse !== previousKick) { toggleBtn.style.setProperty("--kick", pulse); previousKick = pulse; }
     }
     renderSpectrum(dt);
-    trace.draw(ts, rms, displayGain, kick);
+    trace.draw(ts, rms, displayGain, kick, lastBeat);
   };
 
   const syncViz = () => {
     if (!canVisualize()) { stopViz(); return; }
+    if (!vizRAF && !vizTimer && (player.audio.muted || !player.audio.volume)) return;
     if (eqEl) eqEl.dataset.state = "active";
     dock.classList.add("visual-active");
     if (!vizRAF && !vizTimer) scheduleViz();

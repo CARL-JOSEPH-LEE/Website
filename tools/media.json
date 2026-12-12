@@ -1,0 +1,125 @@
+{
+  "icons": {
+    "tile": 64,
+    "name": "assets/channels.webp",
+    "sha256": "d46b40aefaf7fac39e43dd47d97e4f29bd7a7b7e8919d5eb704e44e879104343",
+    "rows": [
+      {
+        "name": "assets/github.webp",
+        "size": 32,
+        "sha256": "34aac151303063a5a82830ce6b4d605ffe1dd2670de3370b2954219e9b459c9e"
+      },
+      {
+        "name": "assets/lg.webp",
+        "size": 32,
+        "sha256": "0f8e819e29f6beca49a52cd4ff33699a2efc5da063711716eab31d8e7cd5f972"
+      },
+      {
+        "name": "assets/nowcoder.webp",
+        "size": 32,
+        "sha256": "d5a23c94babb044c75f580072fb48fd1ead297b4a3d732f8ce41786bdb2b0971"
+      },
+      {
+        "name": "assets/kaggle.webp",
+        "size": 32,
+        "sha256": "4c9d865be0f065320ba4407d22c1229f396d641b38450203e9bcac0665db24c1"
+      },
+      {
+        "name": "assets/worldquant-brain.webp",
+        "size": 32,
+        "sha256": "1e84ffb828c382041df45f22e33e9962b98b48de1a0d1e11889f13050cae8126"
+      },
+      {
+        "name": "assets/osu.webp",
+        "size": 32,
+        "sha256": "306315879d57723a4f874abca154578149700c917b415752969955c7b0393479"
+      },
+      {
+        "name": "assets/quehun.webp",
+        "size": 64,
+        "sha256": "f37965c495152b85b08f76bcc02b1dc89b7b92a11d7f720f6e4a673918cc0696"
+      },
+      {
+        "name": "assets/dazigo.webp",
+        "size": 32,
+        "sha256": "bd887b32174f33a7e5ca45773dc3c2efb0fdee98c6fb2541c2317b47902c8268"
+      },
+      {
+        "name": "assets/zgshige.webp",
+        "size": 60,
+        "sha256": "cecbd92c5d3c9b4cda4d03f87fffeaaa6c98c0229d3da9772be368285e5cedb3"
+      },
+      {
+        "name": "assets/x.webp",
+        "size": 32,
+        "sha256": "48534afdcb4adc44c64312dc0f3e8811dbb9d1c908eb59d8166617ed3318de94"
+      },
+      {
+        "name": "assets/youtube.webp",
+        "size": 64,
+        "sha256": "70e8900d2304125b5a147a5d14fea780dae71ae7242a7b94e63282db6211ef1d"
+      }
+    ]
+  },
+  "waves": {
+    "name": "assets/waves.webp",
+    "sha256": "b0188ccf72ede1f1557a336c7dce40aa27bc58d0ec7bf4fde20c4efb320ece9f",
+    "rows": [
+      {
+        "name": "1.mp3",
+        "duration": 240,
+        "sha256": "f3c407b3da100328e669526fa75fd1f19811725c654fc632e103a745f5c43fb2"
+      },
+      {
+        "name": "2.mp3",
+        "duration": 299,
+        "sha256": "dda37f94cc58ccb376c6e1ed840571a1e2d0a6c8c1467cdf424dc13e140d0578"
+      },
+      {
+        "name": "3.mp3",
+        "duration": 478,
+        "sha256": "44263e2feb153ec63bb21144acda596faf17c6929729fc2453f20db5d0924e4d"
+      },
+      {
+        "name": "4.mp3",
+        "duration": 267,
+        "sha256": "efe81f6637969ed370012d1d1f503478300b58b7a8763207b126833bf43205be"
+      },
+      {
+        "name": "5.mp3",
+        "duration": 457,
+        "sha256": "c25cd78b6caa30eb3d92ebd22ed5a43c252e4a76943a885ad4723a17235ae146"
+      },
+      {
+        "name": "6.mp3",
+        "duration": 233,
+        "sha256": "2dc7d827ca9a2507d43705221691e349cf7bed9a7e148c07102547ae2527ff05"
+      },
+      {
+        "name": "7.mp3",
+        "duration": 413,
+        "sha256": "7fa9fbf02bdc74e221255e8df261dd5d201a43108527e9b58c5c038aacda8b5d"
+      },
+      {
+        "name": "8.mp3",
+        "duration": 482,
+        "sha256": "1a34cf5dc2ddc04ef5571741d2b901b07c0732fa6684a0b4699b9e3dcc13854b"
+      },
+      {
+        "name": "9.mp3",
+        "duration": 915,
+        "sha256": "4ab59cf191a5c81053fa36527be9b0dd165399049e0092fd02d3b1bbe05e8f20"
+      },
+      {
+        "name": "10.mp3",
+        "duration": 548,
+        "sha256": "bc8e1492c4cf61ede6812b04e96300f4002384dfbfa795d942088d0dfef7370e"
+      },
+      {
+        "name": "11.mp3",
+        "duration": 335,
+        "sha256": "b0334595aec30019cae35bde4ba0ca92db9b7c3af9643d0f7c0b2df5386b0b21"
+      }
+    ]
+  }
+}

@@ -70,6 +70,8 @@ withTestSite(async ({ origin }) => {
     await context.addInitScript(instrument);
     const page = await context.newPage();
     const audioRequests = [];
+    const waveRequests = [];
+    page.on('request', r => { if (/\/waves\.[0-9a-f]+\.webp$/.test(r.url())) waveRequests.push(r.url()); });
     page.on('request', r => { if (r.url().endsWith('.mp3')) audioRequests.push(r.url()); });
     const buttonClick = async id => { await page.locator(id).click({ force: true }); await page.mouse.move(0, 0); await page.waitForTimeout(40); };
     const playing = () => page.waitForFunction(() => { const a = document.querySelector('audio'); return !a.paused && a.currentTime > .1 && document.querySelector('#musicHint').textContent.includes('正在播放'); });
@@ -82,6 +84,7 @@ withTestSite(async ({ origin }) => {
       assert.equal(await page.locator('#seekTrack').isDisabled(), true);
       assert(await page.locator('#toast').evaluate(el => !el.classList.contains('show')));
       assert(await page.locator('.ico img').evaluateAll(imgs => imgs.every(i => i.complete && i.naturalWidth > 0)));
+      assert.equal(await page.locator('.ico img').evaluateAll(images => new Set(images.map(img => img.src)).size), 1);
     });
     await check('All themes update selection and survive reload', async () => {
       for (const mood of ['cool', 'soft', 'sweet']) {
@@ -193,10 +196,18 @@ withTestSite(async ({ origin }) => {
       assert(await page.locator('.bar').evaluate(el => Number(el.style.getPropertyValue('--played')) > 0));
       await page.locator('.audioTrace').waitFor({ state: 'visible' });
       const rail = await page.locator('#seekTrack').boundingBox();
+      assert.equal(waveRequests.length, 0);
       const start = await page.locator('audio').evaluate(a => a.currentTime);
-      await page.mouse.move(rail.x + rail.width / 2, rail.y + rail.height / 2);
+      await Promise.all([
+        page.waitForRequest(/\/waves\.[0-9a-f]+\.webp$/),
+        page.mouse.move(rail.x + rail.width / 2, rail.y + rail.height / 2)
+      ]);
       await page.locator('.seekPreview').waitFor({ state: 'visible' });
       assert.match(await page.locator('.seekPreview').textContent(), /^\d+:\d{2}$/);
+      await page.locator('.waveSlice').waitFor({ state: 'visible' });
+      assert.equal(waveRequests.length, 1);
+      const lens = await page.locator('.seekPreview').boundingBox();
+      assert(lens.y + lens.height <= (await page.locator('#musicDock').boundingBox()).y);
       assert(await page.locator('audio').evaluate((a, t) => a.currentTime - t < 3, start));
       await page.mouse.move(0, 0);
       await page.evaluate(() => { document.querySelector('audio').currentTime = 30; });
@@ -375,13 +386,14 @@ withTestSite(async ({ origin }) => {
         if (fallbackDialog) await playlist.addInitScript(() => { HTMLDialogElement.prototype.showModal = undefined; });
         const p = await playlist.newPage();
         const requests = [];
-        p.on('request', request => { if (/\.mp3$|\/spectrum[.]/.test(request.url())) requests.push(request.url()); });
+        p.on('request', request => { if (/\.mp3$|\/(?:spectrum|waves)[.]/.test(request.url())) requests.push(request.url()); });
         await p.goto(`${origin}/index.html`, { waitUntil: 'networkidle' });
         assert.equal(await p.locator('.playlistTrack').count(), 0);
         await p.locator('#trackName').press('Enter');
         await p.locator('#playlistDialog').waitFor({ state: 'visible' });
         assert.equal(await p.locator('#trackName').getAttribute('aria-expanded'), 'true');
         assert.equal(await p.locator('.playlistTrack').count(), 11);
+        assert.equal(await p.locator('.songArtist span').count(), 11);
         assert.equal(await p.locator('.playlistTrack[aria-current="true"]').count(), 1);
         await p.keyboard.press('ArrowDown');
         assert.equal(await p.locator('.playlistTrack:focus .songTitle').textContent(), '1998');
@@ -630,6 +642,11 @@ withTestSite(async ({ origin }) => {
         assert(await p.locator('.playlistTrack').evaluateAll(buttons => buttons.every(button =>
           button.scrollWidth <= button.clientWidth && button.scrollHeight <= button.clientHeight && !/第\s*\d+\s*首/.test(button.textContent))));
         assert(await p.locator('#playlistDialog').evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth));
+        if (width === 320) {
+          await p.keyboard.press('Home');
+          await p.keyboard.press('ArrowDown');
+          assert.equal(await p.locator('.playlistTrack:focus').getAttribute('data-track'), '2');
+        }
         if (width === 844) {
           assert(await p.locator('#playlistDialog').evaluate(dialog => dialog.scrollHeight <= dialog.clientHeight + 1));
           assert(await p.locator('.playlistList').evaluate(list => list.scrollHeight > list.clientHeight));

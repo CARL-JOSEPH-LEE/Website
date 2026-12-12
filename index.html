@@ -38,7 +38,7 @@
     } catch {}
   </script>
   <link rel="icon" href="assets/favicon.png" type="image/png" sizes="64x64" />
-  <link rel="icon" href="assets/favicon.webp" type="image/webp" sizes="64x64" />
+  <link rel="icon" href="assets/favicon.webp" type="image/webp" sizes="48x48" />
   <link rel="preload" href="assets/avatar.webp" as="image" fetchpriority="high" />
   <link rel="stylesheet" href="styles.css" />
   <noscript>
@@ -85,8 +85,8 @@
         <div class="inner">
           <div class="eyebrow"><i class="spark" aria-hidden="true"></i><span>欢迎来到我的小宇宙</span></div>
 
-          <h1 class="h1" id="profileTitle">认识我，不需要很久</h1>
-          <p class="sub">我更喜欢把“介绍”变成一次轻松的互动：你点一下，我们就多靠近一层。</p>
+          <h1 class="h1" id="profileTitle">认识我，<span>不需要很久</span></h1>
+          <p class="sub">我更喜欢把“介绍”变成一次轻松的互动：<span>你点一下，我们就多靠近一层。</span></p>
 
           <div class="chips" role="group" aria-label="兴趣标签">
             <span class="chip">街健 / 健身</span>
@@ -215,17 +215,17 @@
     <details id="musicLibrary" class="card">
       <summary>DJCARL · 私藏电台</summary>
       <ol>
-        <li><a href="1.mp3" data-artist="shiki">ENDLESS DREAM (エンドレス　ドリーマー)</a></li>
-        <li><a href="2.mp3" data-artist="dj TAKA">True Blue</a></li>
-        <li><a href="3.mp3" data-artist="Binary Finary">1998</a></li>
-        <li><a href="4.mp3" data-artist="Link to you?">AIR</a></li>
-        <li><a href="5.mp3" data-artist="The Quest">C Sharp</a></li>
-        <li><a href="6.mp3" data-artist="if found">Dead of Night</a></li>
-        <li><a href="7.mp3" data-artist="Talla 2XLC/Para X/Mario Lopez">The Sound of Nature (Extended 2k20 Mix)</a></li>
-        <li><a href="8.mp3" data-artist="Tiësto">Sparkles</a></li>
-        <li><a href="9.mp3" data-artist="Sunday Club">Healing Dream</a></li>
-        <li><a href="10.mp3" data-artist="Balearic Bill">Destination Sunshine (Tiësto Power Mix)</a></li>
-        <li><a href="11.mp3" data-artist="辻井伸行 (つじい のぶゆき)">水の戯れ（ラヴェル） (水之嬉戏（拉威尔作曲）)</a></li>
+        <li><a href="1.mp3" data-wave="0" data-seconds="240" data-artist="shiki">ENDLESS DREAM (エンドレス　ドリーマー)</a></li>
+        <li><a href="2.mp3" data-wave="1" data-seconds="299" data-artist="dj TAKA">True Blue</a></li>
+        <li><a href="3.mp3" data-wave="2" data-seconds="478" data-artist="Binary Finary">1998</a></li>
+        <li><a href="4.mp3" data-wave="3" data-seconds="267" data-artist="Link to you?">AIR</a></li>
+        <li><a href="5.mp3" data-wave="4" data-seconds="457" data-artist="The Quest">C Sharp</a></li>
+        <li><a href="6.mp3" data-wave="5" data-seconds="233" data-artist="if found">Dead of Night</a></li>
+        <li><a href="7.mp3" data-wave="6" data-seconds="413" data-artist="Talla 2XLC/Para X/Mario Lopez">The Sound of Nature (Extended 2k20 Mix)</a></li>
+        <li><a href="8.mp3" data-wave="7" data-seconds="482" data-artist="Tiësto">Sparkles</a></li>
+        <li><a href="9.mp3" data-wave="8" data-seconds="915" data-artist="Sunday Club">Healing Dream</a></li>
+        <li><a href="10.mp3" data-wave="9" data-seconds="548" data-artist="Balearic Bill">Destination Sunshine (Tiësto Power Mix)</a></li>
+        <li><a href="11.mp3" data-wave="10" data-seconds="335" data-artist="辻井伸行 (つじい のぶゆき)">水の戯れ（ラヴェル） (水之嬉戏（拉威尔作曲）)</a></li>
       </ol>
     </details>
 
@@ -236,7 +236,7 @@
     <div class="dockLeft">
       <div class="track">
         <div class="now">
-          <span id="musicHint" role="status">音乐：点 ▶ 开始</span>
+          <span id="musicHint" role="status"><span>音乐：</span><span id="musicState">点 ▶ 开始</span></span>
           <span id="dockTime" aria-hidden="true"></span>
         </div>
         <div class="trackRow">
@@ -251,9 +251,8 @@
           </div>
         </div>
         <div class="bar">
-          <i id="progress" aria-hidden="true"></i>
+          <span class="barFill" aria-hidden="true"><i class="buffer"></i><i id="progress"></i></span>
           <span class="playhead" aria-hidden="true"></span>
-          <span class="seekPreview" aria-hidden="true" hidden></span>
           <input id="seekTrack" type="range" min="0" max="1000" step="1" value="0" aria-label="播放进度" aria-valuetext="播放音乐后可调整进度" disabled />
         </div>
       </div>
@@ -270,6 +269,7 @@
     </div>
   </div>
 
+  <span class="seekPreview" aria-hidden="true" hidden><i class="waveSlice"></i><span></span></span>
   <div class="playlistShade" id="playlistShade" aria-hidden="true" hidden></div>
   <dialog class="playlistDialog" id="playlistDialog" aria-labelledby="playlistTitle" aria-describedby="playlistDescription">
     <div class="playlistPanel">

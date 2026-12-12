@@ -79,25 +79,42 @@ test('Published assets, compression, caching and audio streaming', t => withTest
     assert.match(robots.data.toString(), /Sitemap: https:\/\/8sora8\.com\/sitemap\.xml/);
     assert.deepEqual([...sitemap.data.toString().matchAll(/<loc>(.*?)<\/loc>/g)].map(match => match[1]), ['https://8sora8.com/']);
   });
-  await t.test('Embedded icons match their original files and are not published twice', async () => {
-    const sources = text => [...text.matchAll(/<img\b[^>]*?\ssrc="([^"]+)"/g)].map(match => match[1]);
-    const originals = sources(await fs.readFile(path.join(project, 'index.html'), 'utf8'));
-    const published = sources(html);
-    assert.equal(published.length, originals.length);
-    let bytes = 0;
-    const embedded = [];
-    for (const [i, source] of published.entries()) {
-      if (!source.startsWith('data:')) continue;
-      assert.match(source, /^data:image\/webp;base64,/);
-      const data = Buffer.from(source.split(',')[1], 'base64');
-      assert(data.length <= 1024);
-      assert.deepEqual(data, await fs.readFile(path.join(project, originals[i])));
-      assert(!manifest.files.some(name => name.startsWith(originals[i].slice(0, -4))));
-      bytes += data.length;
-      embedded.push(originals[i]);
+  await t.test('The channel sheet and waveform rows match the original catalogue, down to the file digest', async () => {
+    const { icons, waves } = JSON.parse(await fs.readFile(path.join(project, 'tools/media.json'), 'utf8'));
+    const sha = data => crypto.createHash('sha256').update(data).digest('hex');
+    const source = await fs.readFile(path.join(project, 'index.html'), 'utf8');
+    const css = await fs.readFile(path.join(outDir, manifest.files.find(file => file.endsWith('.css'))), 'utf8');
+    const published = sheet => sheet.name.replace('.webp', `.${sheet.sha256.slice(0, 12)}.webp`);
+    for (const sheet of [icons, waves]) {
+      const data = await fs.readFile(path.join(outDir, published(sheet)));
+      assert.equal(sha(data), sheet.sha256);
+      assert.equal(data.toString('ascii', 12, 16), 'VP8L');
+      const bits = data.readUInt32LE(21);
+      const width = 1 + (bits & 16383), height = 1 + ((bits >>> 14) & 16383);
+      assert.equal(width, sheet === icons ? icons.tile : 1044);
+      assert.equal(height, sheet.rows.length * (sheet === icons ? icons.tile : 22));
     }
-    assert(bytes > 0 && bytes <= 3 * 1024);
-    assert.deepEqual(embedded, manifest.page.embeddedIcons);
+    const names = [...source.matchAll(/<img src="([^"]+)"/g)].map(match => match[1]);
+    assert.equal((html.match(/<img\b/g) || []).length, names.length);
+    assert.deepEqual([...manifest.page.packedIcons].sort(), [...names].sort());
+    for (const [row, icon] of icons.rows.entries()) {
+      assert.equal(sha(await fs.readFile(path.join(project, icon.name))), icon.sha256);
+      assert(html.includes(`<img class="ch${row}" src="${published(icons)}"`));
+      assert(css.includes(`.ico .ch${row}{`));
+      assert(!manifest.files.some(name => name.startsWith(icon.name.slice(0, -4))));
+    }
+    const favicon = html.match(/rel="icon" href="data:image\/webp;base64,([^"]+)"/)?.[1];
+    assert(favicon && Buffer.from(favicon, 'base64').length <= 512);
+    assert.deepEqual(Buffer.from(favicon, 'base64'), await fs.readFile(path.join(project, 'assets/favicon.webp')));
+    assert(!html.includes(published(waves)));
+    assert(css.includes(published(waves)));
+    assert.equal(manifest.page.waveformBytes, (await fs.stat(path.join(outDir, published(waves)))).size);
+    assert(manifest.page.waveformBytes <= 3 * 1024);
+    assert.deepEqual(waves.rows.map(track => track.name).sort(), trackFiles(html).sort());
+    for (const [row, track] of waves.rows.entries()) {
+      const attributes = `href="${track.name}" data-wave="${row}" data-seconds="${track.duration}"`;
+      assert(track.duration > 0 && html.includes(attributes) && source.includes(attributes), `Stale waveform for ${track.name}`);
+    }
   });
   await t.test('Published CSP permits interactions while rejecting injected scripts and plug-ins', async () => {
     const page = await get(origin, '/');
@@ -165,13 +182,13 @@ test('Published assets, compression, caching and audio streaming', t => withTest
     const { index, app, styles, spectrum } = manifest.transfers;
     const initialText = index.brotliBytes + app.brotliBytes + styles.brotliBytes;
     assert.equal(initialText + spectrum.brotliBytes, manifest.text.brotliBytes);
-    const icons = manifest.files.filter(file => file.endsWith('.webp'));
+    const icons = manifest.files.filter(file => file.endsWith('.webp') && !file.startsWith('assets/waves.'));
     const images = await Promise.all(icons.map(file => fs.stat(path.join(outDir, file))));
     const initial = initialText + images.reduce((sum, image) => sum + image.size, 0);
     assert.equal(manifest.page.brotliBytes, initial);
     assert.equal(manifest.page.requests, images.length + 3);
-    assert(manifest.page.requests <= 10, 'Avoid unnecessary cold image requests');
-    assert(initial < 40 * 1024, `Initial page with WebP assets exceeds 40 KiB: ${initial}`);
+    assert(manifest.page.requests <= 5, 'Avoid unnecessary cold image requests');
+    assert(initial < 38 * 1024, `Initial page with WebP assets exceeds 38 KiB: ${initial}`);
   });
   await t.test('Hashed assets are immutable; HTML revalidates with ETag', async () => {
     const page = await get(origin, '/');

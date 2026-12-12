@@ -49,21 +49,43 @@ function trackFiles(html) {
   return tracks;
 }
 
-// Embed single-use, small WebP icons in document order. A fixed byte cap
-// keeps the HTML small even if a future update adds dozens of links.
-function inlineIcons(html, css, assets) {
-  const icons = [];
-  let bytes = 0;
-  for (const [, name] of html.matchAll(/<img\b[^>]*?\ssrc="(assets\/[a-z0-9-]+\.webp)"/gi)) {
-    const data = assets.get(name);
-    if (!data || data.length > 1024 || bytes + data.length > 3 * 1024) continue;
-    if (css.includes(name) || html.indexOf(name) !== html.lastIndexOf(name)) continue;
-    html = html.replace(`src="${name}"`, `src="data:image/webp;base64,${data.toString('base64')}"`);
-    assets.delete(name);
-    bytes += data.length;
-    icons.push(name);
+// One lossless strip serves all published channel icons. Original files stay
+// independently editable. A changed icon immediately falls back to its own URL
+// until the author regenerates the strip, even if two icons swap positions.
+const digest = data => crypto.createHash('sha256').update(data).digest('hex');
+async function useIconSheet(html, styles, images, sheet) {
+  const packed = [];
+  const rules = [];
+  const data = await fs.readFile(path.join(project, sheet.name));
+  if (digest(data) !== sheet.sha256) throw new Error('Invalid icon sheet. Run npm run prepare:media.');
+  for (const [row, icon] of sheet.rows.entries()) {
+    const source = images.get(icon.name);
+    if (!source || digest(source) !== icon.sha256 || styles.includes(icon.name)) continue;
+    const tag = `<img src="${icon.name}"`;
+    if (!html.includes(tag) || html.indexOf(icon.name) !== html.lastIndexOf(icon.name)) continue;
+    const size = Number((100 * sheet.tile / icon.size).toFixed(6));
+    const y = Number((100 * row / Math.max(sheet.rows.length - 1, 1)).toFixed(6));
+    html = html.replace(tag, `<img class="ch${row}" src="${sheet.name}"`);
+    rules.push(`.ico .ch${row}{width:${size}%;height:${size}%;object-position:50% ${y}%}`);
+    images.delete(icon.name);
+    packed.push(icon.name);
   }
-  return { html, icons };
+  if (packed.length) images.set(sheet.name, data);
+  return { html, styles: styles + '\n' + rules.join('\n'), packed };
+}
+
+// Never show the previous song's time or waveform if an MP3 was replaced.
+function attachWaves(html, sheet, images, audioHashes) {
+  if (!images.has(sheet.name) || digest(images.get(sheet.name)) !== sheet.sha256) {
+    throw new Error('Invalid waveform sheet. Run npm run prepare:media.');
+  }
+  for (const [row, song] of sheet.rows.entries()) {
+    const ref = `href="${song.name}"`;
+    if (audioHashes.get(song.name) === song.sha256) {
+      html = html.replace(ref, `${ref} data-wave="${row}" data-seconds="${song.duration}"`);
+    }
+  }
+  return html;
 }
 
 function validateReferences(html, css, files) {
@@ -123,7 +145,7 @@ function netlifyHeaders(html, resources) {
 // Compare in bounded chunks before rewriting big MP3 files. A same-size edit
 // or an altered timestamp must not trick an incremental build into serving
 // different audio. Concurrent previews keep their open file handles.
-async function sameAudio(source, target) {
+async function sameAudio(source, target, hash) {
   const existing = await fs.lstat(target).catch(error => { if (error.code !== 'ENOENT') throw error; });
   if (!existing?.isFile() || existing.size !== (await fs.stat(source)).size) return false;
   const left = await fs.open(source);
@@ -135,6 +157,7 @@ async function sameAudio(source, target) {
       const size = Math.min(a.length, existing.size - pos);
       const [l, r] = await Promise.all([left.read(a, 0, size, pos), right.read(b, 0, size, pos)]);
       if (l.bytesRead !== size || r.bytesRead !== size || !a.subarray(0, size).equals(b.subarray(0, size))) return false;
+      hash.update(a.subarray(0, size));
     }
     return true;
   } finally { await Promise.all([left.close(), right?.close()]); }
@@ -165,7 +188,8 @@ async function build(outDir = path.join(project, 'dist')) {
   const previous = await fs.stat(path.join(outDir, 'index.html')).catch(error => { if (error.code !== 'ENOENT') throw error; });
   // One version stamp binds each compressed representation to its original.
   const stamp = new Date(Math.max(Date.now(), Math.ceil(previous?.mtimeMs || 0) + 1));
-  const styles = await fs.readFile(path.join(project, 'styles.css'), 'utf8');
+  const media = JSON.parse(await fs.readFile(path.join(project, 'tools/media.json'), 'utf8'));
+  let styles = await fs.readFile(path.join(project, 'styles.css'), 'utf8');
   const assets = (await fs.readdir(path.join(project, 'assets')))
     .filter(name => /\.(webp|png)$/.test(name) || name === 'share-card.jpg')
     .filter(name => html.includes(`assets/${name}`) || styles.includes(`assets/${name}`)).sort();
@@ -186,8 +210,15 @@ async function build(outDir = path.join(project, 'dist')) {
   const write = (name, data, modified) => publish(name, temporary => fs.writeFile(temporary, data, { flag: 'wx' }), modified);
   const images = new Map(await Promise.all(assets.map(async name =>
     [`assets/${name}`, await fs.readFile(path.join(project, 'assets', name))])));
-  const embedded = inlineIcons(html, styles, images);
-  html = embedded.html;
+  // Browsers often fetch a favicon independently of the page image cache.
+  const favicon = images.get('assets/favicon.webp');
+  if (favicon && favicon.length <= 512) {
+    html = html.replace('href="assets/favicon.webp"', `href="data:image/webp;base64,${favicon.toString('base64')}"`);
+    images.delete('assets/favicon.webp');
+  }
+  const sheet = await useIconSheet(html, styles, images, media.icons);
+  html = sheet.html;
+  styles = sheet.styles;
   for (const [name, data] of images) {
     const hashed = fingerprint(name, data);
     names.set(name, hashed);
@@ -216,6 +247,26 @@ async function build(outDir = path.join(project, 'dist')) {
     await write(hashed, data, stamp);
     textFiles.set(hashed, data);
   }
+  // Hash while comparing: there is no third pass over unchanged tracks.
+  const audioHashes = new Map();
+  const copy = (name, source) => publish(name, temporary => fs.copyFile(source, temporary, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE));
+  for (const name of tracks) {
+    const source = path.join(project, name);
+    const target = path.join(outDir, name);
+    let hash = crypto.createHash('sha256');
+    if (await sameAudio(source, target, hash)) files.push(name);
+    else {
+      await copy(name, source);
+      hash = crypto.createHash('sha256');
+      const file = await fs.open(target);
+      try {
+        for await (const chunk of file.createReadStream({ highWaterMark: 512 * 1024, autoClose: false })) hash.update(chunk);
+      } finally { await file.close(); }
+    }
+    audioHashes.set(name, hash.digest('hex'));
+  }
+  for (const name of ['LICENSE', 'robots.txt', 'sitemap.xml']) await copy(name, path.join(project, name));
+  html = attachWaves(html.replace(/ data-wave="\d+" data-seconds="\d+"/g, ''), media.waves, images, audioHashes);
   // Strip tag indentation only. Whitespace in content, script and styles is significant.
   html = refreshInlineHashes(rewriteAssets(html).replace(/^[ \t]+(?=<)/gm, ''));
   textFiles.set('index.html', Buffer.from(html));
@@ -235,12 +286,6 @@ async function build(outDir = path.join(project, 'dist')) {
     transfers[name.split('.')[0]] = { rawBytes: data.length, brotliBytes: br.length, gzipBytes: gz.length };
     rawBytes += data.length; brotliBytes += br.length; gzipBytes += gz.length;
   }));
-  // Keep original audio quality; audio is fetched only after a play gesture.
-  for (const name of [...tracks, 'LICENSE', 'robots.txt', 'sitemap.xml']) {
-    const source = path.join(project, name);
-    if (name.endsWith('.mp3') && await sameAudio(source, path.join(outDir, name))) files.push(name);
-    else await publish(name, temporary => fs.copyFile(source, temporary, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE));
-  }
   const css = textFiles.get(names.get('styles.css')).toString('utf8');
   validateReferences(html, css, [...files, 'index.html']);
   // Netlify Drop reads this independently of netlify.toml: uploading dist/ is
@@ -255,14 +300,15 @@ async function build(outDir = path.join(project, 'dist')) {
   await write('index.html.br', pageRepresentations.br, stamp);
   await write('index.html.gz', pageRepresentations.gz, stamp);
   // Comparable full-page cold transfer for a WebP-capable browser. The PNG
-  // fallback, social card, on-demand spectrum and songs are separate paths.
-  const pageImages = [...images].filter(([name]) => name.endsWith('.webp'));
+  // fallback, social card, on-demand waveform, spectrum and songs are separate paths.
+  const pageImages = [...images].filter(([name]) => name.endsWith('.webp') && name !== media.waves.name);
   const pageText = ['index', 'styles', 'app'];
   const page = {
     requests: pageImages.length + pageText.length,
     brotliBytes: pageText.reduce((sum, key) => sum + transfers[key].brotliBytes, 0) +
       pageImages.reduce((sum, [, data]) => sum + data.length, 0),
-    embeddedIcons: embedded.icons,
+    packedIcons: sheet.packed,
+    waveformBytes: images.get(media.waves.name).length,
   };
   const result = { files: [...files].sort(), text: { rawBytes, brotliBytes, gzipBytes }, page,
     transfers: Object.fromEntries(Object.entries(transfers).sort(([a], [b]) => a.localeCompare(b))) };
