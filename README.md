@@ -11,8 +11,8 @@
 <ul>
   <li>三套心情主题：粉甜 Pink、紫夜 Purple、蓝绿 Cyan，一键切换并记住选择。</li>
   <li>真实音乐频谱：Web Audio 实时分析，Canvas 呈现 28 个对数频段、峰值拖影、霓虹曲线、节拍弧线与粒子。</li>
-  <li>点播放器中的曲名展开 11 首歌单，可查看原文件标注的曲名与艺人。方向键移动焦点，Home 和 End 跳到首尾，Enter 播放，Esc 返回。支持进度定位、音量、静音、自动下一首及 Media Session。</li>
-  <li>手机播放器把原始曲名和括号中的版本名或译名分行展示，长标题自然换行。切歌时上一首频谱的最后一帧短暂收落，下一首的真实频段随后起拍。减少动态效果或关闭装饰动效时直接切换。</li>
+  <li>点播放器中的曲名展开 11 首歌单，可查看原文件标注的曲名与艺人。方向键移动焦点，Home 和 End 跳到首尾，Enter 播放，Tab 跳到设置，Esc 返回。支持静音、自动下一首和系统媒体按键。</li>
+  <li>原始曲名和括号中的版本名或译名分行展示，长标题自然换行。桌面端直接显示时间，手机拖动进度条时显示目标时间。切歌时上一首频谱的最后一帧短暂收落，下一首的真实频段随后起拍。减少动态效果或关闭装饰动效时直接切换。</li>
   <li>持续氛围：飘落爱心、旋转光环和鼠标轻微倾斜，滚动时继续呈现；暂停音乐时频谱定格。</li>
   <li>竞赛荣誉卡记录第一届 CACC 总决赛安全赛道第十名、银奖，提供官方证书直达链接。</li>
   <li>轻松互动：约会灵感、聊天开场白、问题与挑战，连续抽取避开上次结果，一键复制。</li>
@@ -22,7 +22,9 @@
 
 <p>HTML、CSS、JavaScript 原生实现，无框架、无后端、无第三方浏览器运行依赖。页面脚本、样式、图片和音频均从本站加载，不依赖外部字体或脚本 CDN。</p>
 
-<p>歌单在第一次展开时生成。访客点播放后才请求原始 MP3，音频开始播放时再加载独立缓存的频谱模块。音频与画面分别启动，暂停时保留最后一帧，页面进入后台时停止绘制。省流量模式、配置较低的设备和偏好减少动态效果的访客会看到更稀疏的落心。</p>
+<p>曲目资料随 HTML 一起到达。歌单按钮和键盘操作在第一次展开时初始化。访客点播放后才请求原始 MP3，开始播放时再加载独立缓存的频谱模块。禁用 JavaScript 时，仍可查看资料、访问外链，或通过页尾的「私藏电台」直接打开音乐文件。</p>
+
+<p>频谱对较低的播放音量做显示补偿，不改变实际音量。持续静音时暂停重复绘制，暂停播放时保留最后一帧，页面进入后台时停止绘制。省流量模式、配置较低的设备和偏好减少动态效果的访客会看到更稀疏的落心。</p>
 
 <p>项目代码不接入分析埋点或上传接口。主题、上次曲目、音量、静音和动效偏好保存在本机 localStorage；禁用存储仍可使用。音量与动效开关在歌单面板中，关闭装饰动效会保留音乐频谱。</p>
 
@@ -45,14 +47,14 @@ npm run preview</code></pre>
 <details>
 <summary>需要验证改动时</summary>
 
-<p>基础检查覆盖构建、资源引用、缓存规则、压缩和音频分段请求；浏览器检查覆盖主题、播放器状态、滚动时持续动效、手机尺寸和兼容回退：</p>
+<p>基础检查覆盖构建、歌单、分享信息、首屏资源体积、缓存规则、压缩和音频分段请求。浏览器检查覆盖主题、播放器状态、滚动时持续动效、手机尺寸和兼容回退。</p>
 
 <pre><code>npm ci
 npm test
 npx playwright install chromium
 npm run test:browser</code></pre>
 
-<p>也可用 BROWSER_EXECUTABLE_PATH 指向已有 Chrome 或 Edge。npm run check 会连续运行基础与浏览器检查，结果存入已忽略的 test-results 目录。</p>
+<p>npm run check 会连续运行基础与浏览器检查。各项检查使用独立的临时构建目录，结束后自动关闭预览服务并清理音频副本。浏览器检查通过后会将报告保存到 test-results/browser.json。只做基础检查时，运行 npm test 即可。</p>
 </details>
 
 <h2 id="deployment">GitHub → Netlify → 8sora8.com</h2>
@@ -65,21 +67,27 @@ npm run test:browser</code></pre>
 
 <p>构建生成资源内容哈希、Brotli/gzip 副本、build-manifest.json 和 Netlify _headers。HTML 重新验证，哈希资源长期缓存，MP3 保留可更新的有界缓存；CSP、nosniff 与 Referrer-Policy 提供轻量防护。Netlify 负责线上压缩协商与音频分段传输。</p>
 
+<p>build-manifest.json 的 transfers 字段分别记录首页、样式、主脚本和按需加载的频谱模块的原始与压缩字节数。重复构建会按块比较 MP3，仅写入新增或有变化的文件。旧版清单中的过期哈希资源会在新首页写入后移除。</p>
+
 <h2>换成你的故事</h2>
 
 <table>
   <tr><th>位置</th><th>内容</th></tr>
-  <tr><td>index.html</td><td>姓名、介绍、兴趣、社交入口、页面语义与分享信息</td></tr>
+  <tr><td>index.html</td><td>姓名、介绍、兴趣、社交入口、分享信息和 #musicLibrary 歌单</td></tr>
   <tr><td>styles.css</td><td>三套主题变量、响应式布局、动效与兼容样式</td></tr>
   <tr><td>app.js</td><td>互动文案、偏好保存、播放器、歌单和键盘操作</td></tr>
   <tr><td>spectrum.js</td><td>按需加载的频谱绘制、节拍响应及 Canvas 的柱条回退</td></tr>
   <tr><td>assets/</td><td>当前使用的头像、图标、favicon 与分享卡片</td></tr>
-  <tr><td>1.mp3 … 11.mp3</td><td>歌单原文件；更改数量时同步 app.js、HTML 说明与构建复制清单</td></tr>
+  <tr><td>1.mp3 … 11.mp3</td><td>原始音频文件，使用正整数文件名。播放顺序按 #musicLibrary 中的链接排列</td></tr>
   <tr><td>tools/、tests/</td><td>构建与本地预览工具、基础与浏览器检查</td></tr>
   <tr><td>netlify.toml、robots.txt、sitemap.xml</td><td>托管配置、爬虫规则与站点地图</td></tr>
 </table>
 
-<p>换域名时同步 index.html 中的 canonical、分享与结构化数据，以及 robots.txt、sitemap.xml 和 tools/build.cjs 的站点地址。仓库根目录的历史 JPG/PNG 不参与发布，线上使用 assets 中的资源。</p>
+<p>编辑歌单时，在 index.html 的 #musicLibrary 里填写曲名、data-artist 和 href。播放器、预览服务器和构建都读取这份歌单。若更换第一首歌，同步更新 #trackName 的首屏文字。更改数量时同步更新测试中的预期曲目数。</p>
+
+<p>修改内联脚本、结构化数据或内联样式后，运行 <code>npm run sync:csp</code> 更新源码里的校验值。发布构建也会自动按最终内容重新生成校验值。</p>
+
+<p>换域名时同步 index.html 中的 canonical、分享与结构化数据，以及 robots.txt、sitemap.xml 和 tools/build.cjs 的站点地址。仓库根目录的历史 JPG/PNG 不参与发布，线上使用 assets 中被引用的资源。</p>
 
 <h2>兼容与许可</h2>
 

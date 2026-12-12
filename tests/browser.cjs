@@ -2,8 +2,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
-const { build } = require('../tools/build.cjs');
-const { startServer } = require('../tools/serve.cjs');
+const { withTestSite } = require('./preview.cjs');
 const checks = [];
 const check = (name, fn) => fn().then(() => { checks.push(name); console.log(`PASS ${name}`); });
 
@@ -53,11 +52,7 @@ function instrument({ slowRAF = false } = {}) {
   };
 }
 
-(async () => {
-  // Exercise the exact minified, hashed assets shipped to Netlify.
-  const root = path.join(__dirname, '../test-results/browser-build');
-  await build(root);
-  const { server, origin } = await startServer({ root, production: true });
+withTestSite(async ({ origin }) => {
   const browser = await chromium.launch({ executablePath: process.env.BROWSER_EXECUTABLE_PATH || undefined, headless: true, args: ['--mute-audio'] });
   const policyViolations = [];
   const errors = [];
@@ -70,14 +65,14 @@ function instrument({ slowRAF = false } = {}) {
     }));
     return ctx;
   };
-  const context = await newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' });
-  await context.addInitScript(instrument);
-  const page = await context.newPage();
-  const audioRequests = [];
-  page.on('request', r => { if (r.url().endsWith('.mp3')) audioRequests.push(r.url()); });
-  const buttonClick = async id => { await page.locator(id).click({ force: true }); await page.mouse.move(0, 0); await page.waitForTimeout(40); };
-  const playing = () => page.waitForFunction(() => { const a = document.querySelector('audio'); return !a.paused && a.currentTime > .1 && document.querySelector('#musicHint').textContent.includes('正在播放'); });
   try {
+    const context = await newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'no-preference' });
+    await context.addInitScript(instrument);
+    const page = await context.newPage();
+    const audioRequests = [];
+    page.on('request', r => { if (r.url().endsWith('.mp3')) audioRequests.push(r.url()); });
+    const buttonClick = async id => { await page.locator(id).click({ force: true }); await page.mouse.move(0, 0); await page.waitForTimeout(40); };
+    const playing = () => page.waitForFunction(() => { const a = document.querySelector('audio'); return !a.paused && a.currentTime > .1 && document.querySelector('#musicHint').textContent.includes('正在播放'); });
     await page.goto(`${origin}/index.html`, { waitUntil: 'networkidle' });
     await check('Startup loads no audio, creates no AudioContext and schedules no idle RAF', async () => {
       assert.equal(audioRequests.length, 0);
@@ -378,6 +373,11 @@ function instrument({ slowRAF = false } = {}) {
         assert.equal(await p.locator('.playlistTrack:focus .songTitle').textContent(), '1998');
         await p.keyboard.press('Home');
         assert.equal(await p.locator('.playlistTrack:focus').getAttribute('data-track'), '1');
+        assert.equal(await p.locator('.playlistTrack[tabindex="0"]').count(), 1);
+        await p.keyboard.press('Tab');
+        assert.equal(await p.evaluate(() => document.activeElement.id), 'muteMusic');
+        await p.keyboard.press('Shift+Tab');
+        assert.equal(await p.locator('.playlistTrack:focus').getAttribute('data-track'), '1');
         assert.deepEqual(await p.evaluate(() => [document.querySelector('audio').getAttribute('src'), window.__audioContexts.length]), [null, 0]);
         assert.equal(requests.length, 0);
         assert(await p.evaluate(() => document.querySelector('#playlistDialog').contains(document.activeElement)));
@@ -516,6 +516,10 @@ function instrument({ slowRAF = false } = {}) {
       assert.equal(await p.locator('.linkCard').count(), 11);
       assert.equal(await p.locator('.ico img').count(), 11);
       assert((await p.locator('.linkCard').first().getAttribute('href')).includes('github.com'));
+      assert.equal(await p.locator('#musicDock').isVisible(), false);
+      await p.locator('#musicLibrary summary').click();
+      assert.equal(await p.locator('#musicLibrary a:visible').count(), 11);
+      assert.equal(await p.locator('#musicLibrary a').last().getAttribute('href'), '11.mp3');
       await noJS.close();
     });
     await check('Native audio still works when Web Audio is unavailable', async () => {
@@ -585,18 +589,16 @@ function instrument({ slowRAF = false } = {}) {
       await p.addInitScript(() => {
         if (location.protocol === 'http:') localStorage.setItem('trackIndex', '11');
       });
-      for (const [width, height] of [[320, 568], [390, 844], [844, 390]]) {
+      for (const [width, height] of [[320, 568], [390, 844], [521, 680], [844, 390]]) {
         await p.setViewportSize({ width, height });
         await p.goto(`${origin}/index.html`, { waitUntil: 'networkidle' });
         assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), width);
         const title = await p.locator('#trackName').textContent();
         assert((await p.locator('#trackName').getAttribute('aria-label')).includes(title));
         assert((await p.locator('#trackName').getAttribute('title')).includes(title));
-        if (width <= 520) {
-          assert((await p.locator('.trackEdition').textContent()).includes('水之嬉戏'));
-          assert(await p.locator('.trackCaption > span').evaluateAll(lines =>
-            lines.every(line => line.scrollWidth <= line.clientWidth && line.getBoundingClientRect().height > 0)));
-        }
+        assert((await p.locator('.trackEdition').textContent()).includes('水之嬉戏'));
+        assert(await p.locator('.trackCaption > span').evaluateAll(lines =>
+          lines.every(line => line.scrollWidth <= line.clientWidth && line.getBoundingClientRect().height > 0)));
         assert(await p.locator('#eq').evaluate(el => el.getBoundingClientRect().width >= 64));
         const progress = await p.locator('.bar').boundingBox();
         const playControl = await p.locator('#musicToggle').boundingBox();
@@ -606,11 +608,14 @@ function instrument({ slowRAF = false } = {}) {
           assert(rect.x >= 0 && rect.y >= 0 && rect.x + rect.width <= width && rect.y + rect.height <= height);
         }
         await p.locator('#trackName').click();
-        assert(await p.locator('.playlistTrack').evaluateAll(buttons => buttons.every(button => button.scrollWidth <= button.clientWidth && !/第\s*\d+\s*首/.test(button.textContent))));
+        assert(await p.locator('.playlistTrack').evaluateAll(buttons => buttons.every(button =>
+          button.scrollWidth <= button.clientWidth && button.scrollHeight <= button.clientHeight && !/第\s*\d+\s*首/.test(button.textContent))));
         assert(await p.locator('#playlistDialog').evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth));
         await p.keyboard.press('Escape');
         await p.locator('#funCBtn').click();
         assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), width);
+        const result = await p.locator('#funBox').boundingBox();
+        assert(result.y + result.height <= (await p.locator('#musicDock').boundingBox()).y);
       }
       await mobile.close();
     });
@@ -714,7 +719,6 @@ function instrument({ slowRAF = false } = {}) {
       await isolated.close();
     });
     await check('No unhandled script errors across the full interaction suite', async () => assert.deepEqual(errors, []));
-    fs.mkdirSync(path.join(__dirname, '../test-results'), { recursive: true });
     fs.writeFileSync(path.join(__dirname, '../test-results/browser.json'), JSON.stringify({ checks, errors }, null, 2));
-  } finally { await browser.close(); server.close(); }
-})().catch(error => { console.error(error); process.exitCode = 1; });
+  } finally { await browser.close(); }
+}).catch(error => { console.error(error); process.exitCode = 1; });

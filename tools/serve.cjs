@@ -2,7 +2,7 @@ const http = require('node:http');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 const { pipeline } = require('node:stream/promises');
-const { securityPolicy, securityHeaders, cacheControl } = require('./build.cjs');
+const { securityPolicy, securityHeaders, cacheControl, trackFiles } = require('./build.cjs');
 const project = path.resolve(__dirname, '..');
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.webp': 'image/webp', '.png': 'image/png', '.jpg': 'image/jpeg', '.mp3': 'audio/mpeg', '.txt': 'text/plain; charset=utf-8', '.xml': 'application/xml; charset=utf-8' };
 
@@ -30,7 +30,8 @@ function encodings(header = '') {
 async function startServer({ root = project, port = 0, production = false } = {}) {
   root = path.resolve(root);
   // Explicit public-file inventory also checks exact case on Windows.
-  const publicFiles = new Set((await fsp.readdir(root)).filter(name => /^(index\.html|(?:app|spectrum|styles)(?:\.[a-f0-9]{12})?\.(?:js|css)|(?:[1-9]|10|11)\.mp3|LICENSE|robots\.txt|sitemap\.xml)$/.test(name)));
+  const publicFiles = new Set((await fsp.readdir(root)).filter(name => /^(index\.html|(?:app|spectrum|styles)(?:\.[a-f0-9]{12})?\.(?:js|css)|LICENSE|robots\.txt|sitemap\.xml)$/.test(name)));
+  let tracks = new Set(trackFiles(await fsp.readFile(path.join(root, 'index.html'), 'utf8')));
   for (const name of await fsp.readdir(path.join(root, 'assets'))) {
     if (/\.(webp|png)$/.test(name) || /^share-card(?:\.[a-f0-9]{12})?\.jpg$/.test(name)) publicFiles.add(`assets/${name}`);
   }
@@ -45,7 +46,7 @@ async function startServer({ root = project, port = 0, production = false } = {}
       let name;
       try { name = decodeURIComponent(req.url.split('?')[0]).replace(/^\//, '') || 'index.html'; }
       catch { res.writeHead(400).end(); return; }
-      if (!publicFiles.has(name)) {
+      if (!publicFiles.has(name) && !tracks.has(name)) {
         // A new build can introduce new content hashes while preview is open.
         // Refresh only narrowly allowed assets; keep exact-case validation.
         const generated = /^(?:(?:app|spectrum|styles)\.[a-f0-9]{12}\.(?:js|css)|assets\/[a-z0-9.-]+\.(?:webp|png)|assets\/share-card\.[a-f0-9]{12}\.jpg)$/.test(name);
@@ -62,7 +63,9 @@ async function startServer({ root = project, port = 0, production = false } = {}
       const originalStat = await handle.stat();
       if (!originalStat.isFile()) { res.writeHead(404).end(); return; }
       if (name.endsWith('.html')) {
-        const policy = securityPolicy(await handle.readFile('utf8'));
+        const html = await handle.readFile('utf8');
+        const policy = securityPolicy(html);
+        tracks = new Set(trackFiles(html));
         if (policy) res.setHeader('Content-Security-Policy', policy);
       }
       let stat = originalStat, encoding;

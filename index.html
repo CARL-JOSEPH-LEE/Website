@@ -2,11 +2,11 @@
 <html lang="zh-CN" data-mood="sweet">
 <head>
   <meta charset="UTF-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-PzZp7UzNRB+k1o5/TO0YXKXEs0rT6n5qHAgkqgNrL/Y=' 'sha256-87Oyz/0QH0cser9KThQ7tRyPToTMyWQUn/ZMH/xbenE='; style-src 'self' 'unsafe-inline'; img-src 'self' data:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'sha256-3+CCz17/zLWWuxNbcr/C7hcP/l3sAmRonoYya4mf9y8=' 'sha256-87Oyz/0QH0cser9KThQ7tRyPToTMyWQUn/ZMH/xbenE='; style-src 'self' 'sha256-NPBfkC0tFxbe4So+wUMq1ODCSjGITt9Wf4uKUkqdoqg='; img-src 'self' data:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; form-action 'self'" />
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
-  <meta name="description" content="DJCARL 的小宇宙：心动、好看、好玩、好听。来认识我。" />
-  <meta name="theme-color" content="#050412" />
+  <meta name="description" content="DJCARL（李忠恕）的个人主页。听听我的私藏歌单，看看我的代码、竞赛记录和诗歌，或抽一个问题开始聊天。" />
+  <meta name="theme-color" content="#1b0614" />
   <meta name="color-scheme" content="dark" />
   <link rel="canonical" href="https://8sora8.com/" />
   <meta property="og:type" content="website" />
@@ -24,18 +24,30 @@
   <meta name="twitter:title" content="DJCARL｜认识我，不需要很久" />
   <meta name="twitter:description" content="好玩 · 好看 · 好听 · 会一点浪漫" />
   <meta name="twitter:image" content="https://8sora8.com/assets/share-card.jpg" />
+  <meta name="twitter:image:alt" content="DJCARL 小宇宙，认识我，不需要很久" />
 
   <title>DJCARL｜李忠恕的小宇宙</title>
   <script>
-    // Restore the palette before CSS paints, even while app.js is downloading.
     try {
       const mood = localStorage.getItem("mood");
-      if (["sweet", "cool", "soft"].includes(mood)) document.documentElement.dataset.mood = mood;
+      if (mood === "cool" || mood === "soft") {
+        document.documentElement.dataset.mood = mood;
+        document.querySelector('meta[name="theme-color"]').content = mood === "cool" ? "#05051d" : "#02181b";
+      }
+      if (localStorage.getItem("effects") === "off") document.documentElement.dataset.effects = "off";
     } catch {}
   </script>
   <link rel="icon" href="assets/favicon.png" type="image/png" sizes="64x64" />
+  <link rel="icon" href="assets/favicon.webp" type="image/webp" sizes="64x64" />
   <link rel="preload" href="assets/avatar.webp" as="image" fetchpriority="high" />
   <link rel="stylesheet" href="styles.css" />
+  <noscript>
+    <style>
+      .mood, .ctaRow, #ideaBox, .gameCard, #musicDock { display:none }
+      #musicLibrary { display:block }
+      .wrap { padding-bottom:calc(24px + var(--safeB)) }
+    </style>
+  </noscript>
   <script defer src="app.js" data-spectrum="./spectrum.js"></script>
   <script type="application/ld+json">
     {"@context":"https://schema.org","@graph":[{"@type":"WebSite","@id":"https://8sora8.com/#website","url":"https://8sora8.com/","name":"DJCARL · 小宇宙","inLanguage":"zh-CN","author":{"@id":"https://8sora8.com/#person"}},{"@type":"Person","@id":"https://8sora8.com/#person","name":"李忠恕","alternateName":["DJCARL","CARL JOSEPH LEE","中恕"],"url":"https://8sora8.com/","sameAs":["https://github.com/CARL-JOSEPH-LEE","https://x.com/CarlJosephLee1","https://www.luogu.com.cn/user/1230548","https://youtube.com/@carljosephlee9537","https://ac.nowcoder.com/acm/contest/profile/473495180","https://www.kaggle.com/djcarljosephlee","https://platform.worldquantbrain.com/profile/public/LC23145","https://osu.ppy.sh/users/32702900/fruits","https://ikeda.sapk.ch/player/19922191/24","https://dazigo.vip/personal-page/results?id=1721167720648589313","https://www.zgshige.cn/c/2026-07-08/32725266.shtml"],"award":"第一届 CACC 总决赛安全赛道第十名、银奖"}]}
@@ -46,8 +58,8 @@
   <a class="skipLink" href="#homeContent">跳到主页内容</a>
   <div id="toast" class="toast" role="status" aria-live="polite" aria-atomic="true"></div>
 
-  <main class="wrap">
-    <header class="topbar" role="banner">
+  <div class="wrap">
+    <header class="topbar">
       <div class="topbarInner">
         <div class="brand" title="DJCARL / 李忠恕 / CARL JOSEPH LEE / 中恕">
           <div class="avatarWrap" aria-hidden="true">
@@ -55,12 +67,12 @@
             <div class="avatar"></div>
           </div>
           <div class="brandTitle">
-            <strong>DJCARL / 李忠恕<span class="brandDivider"> / </span><span class="brandAlias">CARL JOSEPH LEE / 中恕</span></strong>
+            <strong>DJCARL / 李忠恕<span class="brandDivider"> / </span><span class="brandAlias">CARL JOSEPH LEE <span class="brandNickname">/ 中恕</span></span></strong>
             <span>好玩 · 好看 · 好听 <span class="taglineEnd">· 会一点浪漫</span></span>
           </div>
         </div>
 
-        <div class="mood" aria-label="心情主题">
+        <div class="mood" role="group" aria-label="心情主题">
           <button class="pill" type="button" data-mood-btn="sweet" aria-pressed="true" title="粉甜主题">甜 · Pink</button>
           <button class="pill" type="button" data-mood-btn="cool" aria-pressed="false" title="紫夜主题">酷 · Purple</button>
           <button class="pill" type="button" data-mood-btn="soft" aria-pressed="false" title="蓝绿主题">柔 · Cyan</button>
@@ -68,15 +80,15 @@
       </div>
     </header>
 
-    <section class="grid" id="homeContent" tabindex="-1" aria-label="主页内容">
-      <article class="card">
+    <main class="grid" id="homeContent" tabindex="-1" aria-label="主页内容">
+      <article class="card profileCard" aria-labelledby="profileTitle">
         <div class="inner">
           <div class="eyebrow"><i class="spark" aria-hidden="true"></i><span>欢迎来到我的小宇宙</span></div>
 
-          <h1 class="h1">认识我，不需要很久</h1>
+          <h1 class="h1" id="profileTitle">认识我，不需要很久</h1>
           <p class="sub">我更喜欢把“介绍”变成一次轻松的互动：你点一下，我们就多靠近一层。</p>
 
-          <div class="chips" aria-label="兴趣标签">
+          <div class="chips" role="group" aria-label="兴趣标签">
             <span class="chip">街健 / 健身</span>
             <span class="chip">Trance / 钢琴</span>
             <span class="chip">哲学（儒释道）</span>
@@ -122,7 +134,7 @@
                 <h2 class="h2">我的链接</h2>
               </div>
             </div>
-            <div id="linksGrid" class="linksGrid" aria-label="链接列表">
+            <nav id="linksGrid" class="linksGrid" aria-label="我的链接">
               <a class="linkCard" href="https://github.com/CARL-JOSEPH-LEE" target="_blank" rel="noopener noreferrer">
                 <div class="ico"><img src="assets/github.webp" width="28" height="28" alt="" decoding="async" loading="lazy" /></div>
                 <div class="linkMeta"><p class="t">GitHub</p><p class="d">代码 / 开源</p></div>
@@ -156,7 +168,7 @@
                 <div class="linkMeta"><p class="t">打字狗</p><p class="d">盲打 / 竞速</p></div>
               </a>
               <a class="linkCard" href="https://www.zgshige.cn/c/2026-07-08/32725266.shtml" target="_blank" rel="noopener noreferrer">
-                <div class="ico"><img src="assets/zgshige.png" width="28" height="28" alt="" decoding="async" loading="lazy" /></div>
+                <div class="ico"><img src="assets/zgshige.webp" width="28" height="28" alt="" decoding="async" loading="lazy" /></div>
                 <div class="linkMeta"><p class="t">中国诗歌网</p><p class="d">诗歌 / 创作</p></div>
               </a>
               <a class="linkCard" href="https://x.com/CarlJosephLee1" target="_blank" rel="noopener noreferrer">
@@ -167,18 +179,18 @@
                 <div class="ico"><img src="assets/youtube.webp" width="28" height="28" alt="" decoding="async" loading="lazy" /></div>
                 <div class="linkMeta"><p class="t">YouTube</p><p class="d">视频 / 分享</p></div>
               </a>
-            </div>
+            </nav>
           </div>
         </article>
 
-        <article class="card">
+        <article class="card gameCard">
           <div class="inner">
             <div class="headRow">
               <div>
                 <h2 class="h2">心动小游戏</h2>
                 <div class="h2sub">不油/好玩</div>
               </div>
-              <div class="tag">🎲</div>
+              <div class="tag" aria-hidden="true">🎲</div>
             </div>
 
             <div class="ctaRow">
@@ -192,20 +204,41 @@
                 <div class="big" id="funTitle" data-placeholder="抽一个问题，开始这次聊天"></div>
                 <div class="idea" id="funSub"></div>
               </div>
-              <button class="btn ghost" id="funCopyBtn" type="button">📋 复制|发给我</button>
+              <button class="btn ghost" id="funCopyBtn" type="button">📋 复制发给我</button>
             </div>
           </div>
         </article>
       </aside>
-    </section>
+    </main>
+
+    <!-- One catalogue for the player, the build and browsers without JavaScript. -->
+    <details id="musicLibrary" class="card">
+      <summary>DJCARL · 私藏电台</summary>
+      <ol>
+        <li><a href="1.mp3" data-artist="shiki">ENDLESS DREAM (エンドレス　ドリーマー)</a></li>
+        <li><a href="2.mp3" data-artist="dj TAKA">True Blue</a></li>
+        <li><a href="3.mp3" data-artist="Binary Finary">1998</a></li>
+        <li><a href="4.mp3" data-artist="Link to you?">AIR</a></li>
+        <li><a href="5.mp3" data-artist="The Quest">C Sharp</a></li>
+        <li><a href="6.mp3" data-artist="if found">Dead of Night</a></li>
+        <li><a href="7.mp3" data-artist="Talla 2XLC/Para X/Mario Lopez">The Sound of Nature (Extended 2k20 Mix)</a></li>
+        <li><a href="8.mp3" data-artist="Tiësto">Sparkles</a></li>
+        <li><a href="9.mp3" data-artist="Sunday Club">Healing Dream</a></li>
+        <li><a href="10.mp3" data-artist="Balearic Bill">Destination Sunshine (Tiësto Power Mix)</a></li>
+        <li><a href="11.mp3" data-artist="辻井伸行 (つじい のぶゆき)">水の戯れ（ラヴェル） (水之嬉戏（拉威尔作曲）)</a></li>
+      </ol>
+    </details>
 
     <footer class="footer"><span class="footerSignature">© 2024–2026 DJCARL. 祝你每天都有一点点心动。</span></footer>
-  </main>
+  </div>
 
   <div class="dock" id="musicDock" role="region" aria-label="音乐控制">
     <div class="dockLeft">
       <div class="track">
-        <div class="now" id="musicHint" role="status">音乐：点 ▶ 开始</div>
+        <div class="now">
+          <span id="musicHint" role="status">音乐：点 ▶ 开始</span>
+          <span id="dockTime" aria-hidden="true"></span>
+        </div>
         <div class="trackRow">
           <button class="name" id="trackName" type="button" aria-haspopup="dialog" aria-controls="playlistDialog" aria-expanded="false" title="打开歌单与播放设置"><span class="trackCaption"><span class="trackTitle">ENDLESS DREAM</span><span class="trackEdition"> (エンドレス　ドリーマー)</span></span></button>
           <div class="eq" id="eq" data-state="idle" aria-hidden="true">
@@ -239,9 +272,9 @@
         <div><p class="playlistEyebrow">DJCARL · 私藏电台</p><h2 id="playlistTitle">给此刻，选一首歌</h2></div>
         <button class="dialogClose" id="closePlaylist" type="button" aria-label="关闭歌单" autofocus><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg></button>
       </div>
-      <p class="playlistDescription" id="playlistDescription">11 首私藏，点击播放。让音乐陪你慢慢逛。</p>
+      <p class="playlistDescription" id="playlistDescription"><span id="trackCount"></span>点击播放。让音乐陪你慢慢逛。</p>
       <div class="playlistStatus"><span>当前进度</span><output id="trackTime" aria-live="off">00:00 / --:--</output></div>
-      <div class="playlistList" id="playlistList" role="group" aria-label="选择歌曲"></div>
+      <div class="playlistList" id="playlistList" role="group" aria-label="选择歌曲，方向键移动，回车播放"></div>
       <div class="playerPreferences">
         <div class="volumeSetting">
           <button class="muteButton" id="muteMusic" type="button" aria-pressed="false" aria-label="静音">静音</button>

@@ -5,6 +5,7 @@
   "scripts": {
     "dev": "node tools/serve.cjs",
     "build": "node tools/build.cjs",
+    "sync:csp": "node tools/build.cjs --sync-csp",
     "preview": "node tools/serve.cjs --dist",
     "test": "node --test tests/site.test.cjs",
     "test:browser": "node tests/browser.cjs",

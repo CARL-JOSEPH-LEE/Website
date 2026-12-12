@@ -18,14 +18,35 @@ function securityPolicy(html) {
 }
 
 function refreshInlineHashes(html) {
-  const policy = securityPolicy(html);
-  if (!policy || !/\bscript-src\s/.test(policy)) throw new Error('index.html must define a script-src Content Security Policy.');
-  const hashes = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
-    .filter(([, attrs, body]) => !/\bsrc\s*=/i.test(attrs) && body.trim())
-    .map(([, , body]) => `'sha256-${crypto.createHash('sha256').update(body.replace(/\r\n?/g, '\n')).digest('base64')}'`);
-  const updated = policy.replace(/\bscript-src\s+([^;]*)/, (_, sources) =>
-    `script-src ${[...sources.split(/\s+/).filter(source => source && !/^'sha(?:256|384|512)-/.test(source)), ...new Set(hashes)].join(' ')}`);
-  return html.replace(policy, updated);
+  const original = securityPolicy(html);
+  if (!original) throw new Error('index.html must define a Content Security Policy.');
+  let policy = original;
+  for (const kind of ['script', 'style']) {
+    const directive = new RegExp(`\\b${kind}-src\\s+([^;]*)`);
+    if (!directive.test(policy)) throw new Error(`Missing ${kind}-src in index.html`);
+    const tags = new RegExp(`<${kind}\\b([^>]*)>([\\s\\S]*?)</${kind}\\s*>`, 'gi');
+    const hashes = [...html.matchAll(tags)]
+      .filter(([, attrs, body]) => !/\bsrc\s*=/i.test(attrs) && body.trim())
+      .map(([, , body]) => `'sha256-${crypto.createHash('sha256').update(body.replace(/\r\n?/g, '\n')).digest('base64')}'`);
+    policy = policy.replace(directive, (_, sources) => {
+      const allowed = sources.split(/\s+/).filter(source => source && !/^'sha(?:256|384|512)-/.test(source));
+      return `${kind}-src ${[...allowed, ...new Set(hashes)].join(' ')}`;
+    });
+  }
+  return html.replace(original, policy);
+}
+
+function trackFiles(html) {
+  const catalog = html.match(/<details\b[^>]*\bid="musicLibrary"[^>]*>([\s\S]*?)<\/details>/i)?.[1];
+  const tracks = [...(catalog || '').matchAll(/<a\b([^>]*)>([^<]*)<\/a>/gi)].map(([, attrs, title]) => {
+    const src = /\bhref="([1-9]\d*\.mp3)"/.exec(attrs)?.[1];
+    if (!src || !title.trim() || !/\bdata-artist="[^"]+"/.test(attrs)) {
+      throw new Error(`Invalid song in #musicLibrary: ${title}`);
+    }
+    return src;
+  });
+  if (!tracks.length || new Set(tracks).size !== tracks.length) throw new Error('Empty or duplicate music catalogue');
+  return tracks;
 }
 
 function validateReferences(html, css, files) {
@@ -82,16 +103,55 @@ function netlifyHeaders(html, resources) {
   ].join('\n\n') + '\n';
 }
 
+// Compare in bounded chunks before rewriting big MP3 files. A same-size edit
+// or an altered timestamp must not trick an incremental build into serving
+// different audio. Concurrent previews keep their open file handles.
+async function sameAudio(source, target) {
+  const existing = await fs.lstat(target).catch(error => { if (error.code !== 'ENOENT') throw error; });
+  if (!existing?.isFile() || existing.size !== (await fs.stat(source)).size) return false;
+  const left = await fs.open(source);
+  let right;
+  try {
+    right = await fs.open(target);
+    const a = Buffer.allocUnsafe(512 * 1024), b = Buffer.allocUnsafe(a.length);
+    for (let pos = 0; pos < existing.size; pos += a.length) {
+      const size = Math.min(a.length, existing.size - pos);
+      const [l, r] = await Promise.all([left.read(a, 0, size, pos), right.read(b, 0, size, pos)]);
+      if (l.bytesRead !== size || r.bytesRead !== size || !a.subarray(0, size).equals(b.subarray(0, size))) return false;
+    }
+    return true;
+  } finally { await Promise.all([left.close(), right?.close()]); }
+}
+
+// Delete only obsolete fingerprinted products listed by our previous build.
+// Never walk the output directory or trust paths from a manifest verbatim.
+async function pruneOldAssets(outDir, previousFiles, current) {
+  const generated = /^(?:(?:(?:app|spectrum)\.[a-f0-9]{12}\.js|styles\.[a-f0-9]{12}\.css)(?:\.(?:gz|br))?|assets\/[a-z0-9-]+\.[a-f0-9]{12}\.(?:webp|png|jpg))$/;
+  for (const name of previousFiles) {
+    if (typeof name === 'string' && generated.test(name) && !current.includes(name)) {
+      await fs.rm(path.join(outDir, name), { force: true });
+    }
+  }
+}
+
 async function build(outDir = path.join(project, 'dist')) {
   // Build tooling stays out of the browser and the dependency-free dev server.
   const { transform } = require('esbuild');
   // Overwrite only generated files. Never recursively delete a caller's directory.
   await fs.mkdir(path.join(outDir, 'assets'), { recursive: true });
   let html = (await fs.readFile(path.join(project, 'index.html'), 'utf8')).replace(/\r\n?/g, '\n');
+  const tracks = trackFiles(html);
+  const manifestPath = path.join(outDir, 'build-manifest.json');
+  const oldManifest = await fs.readFile(manifestPath, 'utf8').then(JSON.parse).catch(error => {
+    if (error.code !== 'ENOENT' && !(error instanceof SyntaxError)) throw error;
+  });
   const previous = await fs.stat(path.join(outDir, 'index.html')).catch(error => { if (error.code !== 'ENOENT') throw error; });
   // One version stamp binds each compressed representation to its original.
   const stamp = new Date(Math.max(Date.now(), Math.ceil(previous?.mtimeMs || 0) + 1));
-  const assets = (await fs.readdir(path.join(project, 'assets'))).filter(name => /\.(webp|png)$/.test(name) || name === 'share-card.jpg').sort();
+  const styles = await fs.readFile(path.join(project, 'styles.css'), 'utf8');
+  const assets = (await fs.readdir(path.join(project, 'assets')))
+    .filter(name => /\.(webp|png)$/.test(name) || name === 'share-card.jpg')
+    .filter(name => html.includes(`assets/${name}`) || styles.includes(`assets/${name}`)).sort();
   const names = new Map();
   const textFiles = new Map();
   const files = [];
@@ -116,7 +176,7 @@ async function build(outDir = path.join(project, 'dist')) {
   const rewriteAssets = text => { for (const [name, hashed] of names) text = text.replaceAll(name, hashed); return text; };
   for (const name of ['app.js', 'spectrum.js', 'styles.css']) {
     const javascript = name.endsWith('.js');
-    const source = (await fs.readFile(path.join(project, name), 'utf8')).replace(/\r\n?/g, '\n');
+    const source = (javascript ? await fs.readFile(path.join(project, name), 'utf8') : styles).replace(/\r\n?/g, '\n');
     const optimized = await transform(javascript ? source : rewriteAssets(source), {
       loader: javascript ? 'js' : 'css',
       charset: 'utf8',
@@ -136,11 +196,13 @@ async function build(outDir = path.join(project, 'dist')) {
     await write(hashed, data, stamp);
     textFiles.set(hashed, data);
   }
-  html = refreshInlineHashes(rewriteAssets(html));
+  // Strip tag indentation only. Whitespace in content, script and styles is significant.
+  html = refreshInlineHashes(rewriteAssets(html).replace(/^[ \t]+(?=<)/gm, ''));
   textFiles.set('index.html', Buffer.from(html));
   let rawBytes = 0, brotliBytes = 0, gzipBytes = 0;
   let pageRepresentations;
-  for (const [name, data] of textFiles) {
+  const transfers = {};
+  await Promise.all([...textFiles].map(async ([name, data]) => {
     const [br, gz] = await Promise.all([
       brotli(data, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11 } }),
       gzip(data, { level: 9 })
@@ -150,11 +212,14 @@ async function build(outDir = path.join(project, 'dist')) {
       await write(`${name}.br`, br, stamp);
       await write(`${name}.gz`, gz, stamp);
     }
+    transfers[name.split('.')[0]] = { rawBytes: data.length, brotliBytes: br.length, gzipBytes: gz.length };
     rawBytes += data.length; brotliBytes += br.length; gzipBytes += gz.length;
-  }
+  }));
   // Keep original audio quality; audio is fetched only after a play gesture.
-  for (const name of [...Array.from({ length: 11 }, (_, i) => `${i + 1}.mp3`), 'LICENSE', 'robots.txt', 'sitemap.xml']) {
-    await publish(name, temporary => fs.copyFile(path.join(project, name), temporary, constants.COPYFILE_EXCL));
+  for (const name of [...tracks, 'LICENSE', 'robots.txt', 'sitemap.xml']) {
+    const source = path.join(project, name);
+    if (name.endsWith('.mp3') && await sameAudio(source, path.join(outDir, name))) files.push(name);
+    else await publish(name, temporary => fs.copyFile(source, temporary, constants.COPYFILE_EXCL | constants.COPYFILE_FICLONE));
   }
   const css = textFiles.get(names.get('styles.css')).toString('utf8');
   validateReferences(html, css, [...files, 'index.html']);
@@ -169,10 +234,18 @@ async function build(outDir = path.join(project, 'dist')) {
   await write('index.html', html, stamp);
   await write('index.html.br', pageRepresentations.br, stamp);
   await write('index.html.gz', pageRepresentations.gz, stamp);
-  const result = { files: [...files].sort(), text: { rawBytes, brotliBytes, gzipBytes } };
+  const result = { files: [...files].sort(), text: { rawBytes, brotliBytes, gzipBytes },
+    transfers: Object.fromEntries(Object.entries(transfers).sort(([a], [b]) => a.localeCompare(b))) };
+  if (Array.isArray(oldManifest?.files)) await pruneOldAssets(outDir, oldManifest.files, result.files);
   await publish('build-manifest.json', temporary => fs.writeFile(temporary, JSON.stringify(result, null, 2) + '\n', { flag: 'wx' }));
   return result;
 }
 
-module.exports = { build, project, securityPolicy, securityHeaders, refreshInlineHashes, validateReferences, cacheControl, netlifyHeaders };
-if (require.main === module) build().then(result => console.log(JSON.stringify(result.text))).catch(error => { console.error(error); process.exitCode = 1; });
+module.exports = { build, project, securityPolicy, securityHeaders, refreshInlineHashes, validateReferences, trackFiles, cacheControl, netlifyHeaders };
+if (require.main === module) {
+  const source = path.join(project, 'index.html');
+  const task = process.argv.includes('--sync-csp')
+    ? fs.readFile(source, 'utf8').then(html => fs.writeFile(source, refreshInlineHashes(html)))
+    : build().then(result => console.log(JSON.stringify(result.text)));
+  task.catch(error => { console.error(error); process.exitCode = 1; });
+}

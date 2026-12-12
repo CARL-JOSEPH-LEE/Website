@@ -12,7 +12,22 @@ export function createSpectrum(player) {
   const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
   const bars = Array.from(eqEl.querySelectorAll("i"));
   const freq = new Uint8Array(analyser.frequencyBinCount);
-  const waveform = new Uint8Array(analyser.fftSize);
+  const floatSamples = typeof analyser.getFloatTimeDomainData === "function";
+  const waveform = floatSamples ? new Float32Array(analyser.fftSize) : new Uint8Array(analyser.fftSize);
+  // A media element applies its volume before the analyser. Keep the default
+  // look at 90%, compensate quieter settings by at most 18 dB, and leave
+  // both the audible path and true silence untouched.
+  const minDb = analyser.minDecibels, maxDb = analyser.maxDecibels;
+  let displayGain = 1;
+  const calibrate = () => {
+    const volume = player.audio.volume;
+    displayGain = volume > 0 ? clamp(0.9 / volume, 1, 8) : 1;
+    const offset = 20 * Math.log10(displayGain);
+    analyser.minDecibels = minDb - offset;
+    analyser.maxDecibels = maxDb - offset;
+  };
+  player.audio.addEventListener("volumechange", calibrate);
+  calibrate();
   const binHz = analyser.context.sampleRate / analyser.fftSize;
   // Logarithmic bands separate bass, voices and treble instead of
   // sampling one widely spaced bin per bar.
@@ -38,6 +53,8 @@ export function createSpectrum(player) {
   let vizTimer = 0;
   let lastAnimationFrame = 0;
   let lastFrame = 0;
+  let nextFrame = 0;
+  let quietMs = 0;
   let lastAccentFrame = 0;
   let previousEnergy = "";
   let previousKick = "";
@@ -62,6 +79,7 @@ export function createSpectrum(player) {
   let segmentPattern = null;
   let spectrumFloor = 0, spectrumTravel = 0, spectrumStep = 0, spectrumBarWidth = 0;
   const columnPositions = new Float64Array(bars.length);
+  const columnTops = new Float64Array(bars.length);
   const particleColumns = [5, 11, 16, 22];
   const setSpectrumSize = (width, height) => {
     if (width === spectrumWidth && height === spectrumHeight) return;
@@ -80,8 +98,9 @@ export function createSpectrum(player) {
       spectrumCanvas = document.createElement("canvas");
       spectrumCanvas.className = "eqCanvas";
       spectrumCanvas.setAttribute("aria-hidden", "true");
-      spectrumContext = spectrumCanvas.getContext("2d");
+      try { spectrumContext = spectrumCanvas.getContext("2d"); } catch { canvasUnavailable = true; }
       if (!spectrumContext) { canvasUnavailable = true; return false; }
+      spectrumCanvas.addEventListener("contextrestored", () => { spectrumDirty = true; });
       eqEl.appendChild(spectrumCanvas);
       measureSpectrum();
       if (window.ResizeObserver) {
@@ -165,38 +184,48 @@ export function createSpectrum(player) {
         particle.life = 1;
       }
     }
+    // Keep one color per column for the echo, halo and reflection. Segments
+    // and peak caps share paint across all 28 columns and can be filled once.
+    const halo = 0.16 + kick * 0.1;
     for (let column = 0; column < bars.length; column++) {
       const band = columnOrder[column], x = columnPositions[column];
-      const top = floor - levels[band] * travel;
+      const top = columnTops[column] = floor - levels[band] * travel;
       ctx.fillStyle = columnColors[column];
       ctx.globalAlpha = 0.17;
       ctx.fillRect(x, floor - echoes[band] * travel, barWidth, echoes[band] * travel);
-      ctx.globalAlpha = 0.16 + kick * 0.1;
+      ctx.globalAlpha = halo;
       ctx.fillRect(x - 1.4, top - 0.5, barWidth + 2.8, floor - top + 1);
-      ctx.globalAlpha = 0.92;
-      ctx.fillStyle = spectrumGradients[column];
-      ctx.fillRect(x, top, barWidth, Math.max(1, floor - top));
-      ctx.globalAlpha = 0.34;
-      if (segmentPattern) {
-        ctx.fillStyle = segmentPattern;
-        ctx.fillRect(x, top + 1, barWidth, Math.max(0, floor - top - 1));
-      } else {
-        ctx.fillStyle = "#09091b";
-        for (let y = floor - 3; y > top + 1; y -= 3.5) ctx.fillRect(x, y, barWidth, 0.7);
-      }
-      ctx.globalAlpha = 0.95;
-      ctx.fillStyle = "#e9fbff";
-      ctx.fillRect(x, floor - peaks[band] * travel - 1.2, barWidth, 1.1);
       ctx.globalAlpha = 0.2;
-      ctx.fillStyle = columnColors[column];
       ctx.fillRect(x, floor + 2, barWidth, levels[band] * 4);
     }
+    ctx.globalAlpha = 0.92;
+    ctx.beginPath();
+    for (let column = 0; column < bars.length; column++) {
+      const x = columnPositions[column], top = columnTops[column];
+      ctx.fillStyle = spectrumGradients[column];
+      ctx.fillRect(x, top, barWidth, Math.max(1, floor - top));
+      if (segmentPattern) {
+        ctx.rect(x, top + 1, barWidth, Math.max(0, floor - top - 1));
+      } else {
+        for (let y = floor - 3; y > top + 1; y -= 3.5) ctx.rect(x, y, barWidth, 0.7);
+      }
+    }
+    ctx.globalAlpha = 0.34;
+    ctx.fillStyle = segmentPattern || "#09091b";
+    ctx.fill();
+    ctx.beginPath();
+    for (let column = 0; column < bars.length; column++) {
+      ctx.rect(columnPositions[column], floor - peaks[columnOrder[column]] * travel - 1.2, barWidth, 1.1);
+    }
+    ctx.globalAlpha = 0.95;
+    ctx.fillStyle = "#e9fbff";
+    ctx.fill();
     // Smooth the real band envelope into a neon ribbon without blur filters
     // or extra DOM layers. Midpoints preserve peaks while softening corners.
     ctx.beginPath();
     let ridgeX = 0, ridgeY = 0;
     for (let column = 0; column < bars.length; column++) {
-      const x = (column + 0.5) * step, y = floor - levels[columnOrder[column]] * travel;
+      const x = (column + 0.5) * step, y = columnTops[column];
       if (!column) ctx.moveTo(x, y);
       else ctx.quadraticCurveTo(ridgeX, ridgeY, (ridgeX + x) / 2, (ridgeY + y) / 2);
       ridgeX = x; ridgeY = y;
@@ -262,7 +291,7 @@ export function createSpectrum(player) {
     vizRAF = 0;
     vizTimer = 0;
     lastAnimationFrame = 0;
-    lastFrame = 0;
+    lastFrame = nextFrame = quietMs = 0;
     lastAccentFrame = 0;
     kick = 0;
     bassAverage = 0;
@@ -331,27 +360,35 @@ export function createSpectrum(player) {
     vizTimer = setTimeout(watchVisualFrames, 150);
   };
   const draw = ts => {
-    if (!canVisualize()) { stopViz(); return; }
-    const frameInterval = motionQuery.matches || constrainedDevice || !finePointerQuery.matches ? 1000 / 30 : 1000 / 60;
-    const elapsed = lastFrame ? ts - lastFrame : frameInterval;
     const reducedMotion = motionQuery.matches;
-    if (lastFrame && elapsed < frameInterval - 1) return;
+    const frameInterval = reducedMotion || constrainedDevice || !finePointerQuery.matches ? 1000 / 30 : 1000 / 60;
+    if (ts < nextFrame - 1) return;
+    // Keep the fractional remainder on 90/144 Hz displays, without trying to
+    // catch up with a burst of frames after a stall.
+    nextFrame = (ts - nextFrame >= frameInterval ? ts : nextFrame) + frameInterval;
+    const elapsed = lastFrame ? ts - lastFrame : frameInterval;
     lastFrame = ts;
-    analyser.getByteFrequencyData(freq);
-    analyser.getByteTimeDomainData(waveform);
+    if (floatSamples) analyser.getFloatTimeDomainData(waveform);
+    else analyser.getByteTimeDomainData(waveform);
     const dt = Math.min(elapsed, 64);
+    const center = floatSamples ? 0 : 128;
+    let squareSum = 0;
+    for (let i = 0; i < waveform.length; i++) {
+      const sample = waveform[i] - center;
+      squareSum += sample * sample;
+    }
+    // Once trails, particles and peak holds have settled, digital silence
+    // requires just a time-domain check. Resume on the very first new sample.
+    quietMs = squareSum ? 0 : quietMs + dt;
+    if (quietMs > 1000 && (canvasUnavailable || !spectrumDirty)) return;
+    analyser.getByteFrequencyData(freq);
     let arrival = 1;
     if (arrivalElapsed < ARRIVAL_MS) {
       arrivalElapsed = canTransition() ? Math.min(ARRIVAL_MS, arrivalElapsed + dt) : ARRIVAL_MS;
       const t = arrivalElapsed / ARRIVAL_MS;
       arrival = t * t * (3 - 2 * t);
     }
-    let squareSum = 0;
-    for (let i = 0; i < waveform.length; i++) {
-      const sample = (waveform[i] - 128) / 128;
-      squareSum += sample * sample;
-    }
-    const rms = Math.sqrt(squareSum / waveform.length);
+    const rms = Math.sqrt(squareSum / waveform.length) * displayGain / (floatSamples ? 1 : 128);
     const signal = clamp(rms / 0.025, 0, 1);
     let flux = 0;
     let bass = 0;

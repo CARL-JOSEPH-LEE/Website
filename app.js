@@ -97,11 +97,7 @@
     document.body.dataset.mood = m;
     if (themeColorMeta) themeColorMeta.setAttribute("content", moodThemeColors[m]);
     if (announce) storage.setItem("mood", m);
-    const btns = moodButtons;
-    for (let i = 0; i < btns.length; i++) {
-      const b = btns[i];
-      b.setAttribute("aria-pressed", String(b.dataset.moodBtn === m));
-    }
+    for (const button of moodButtons) button.setAttribute("aria-pressed", String(button.dataset.moodBtn === m));
     if (announce) toast(moodMsg[m]);
   };
 
@@ -160,18 +156,19 @@
   const constrainedDevice = !!((navigator.connection && navigator.connection.saveData)
     || (navigator.hardwareConcurrency > 0 && navigator.hardwareConcurrency <= 4)
     || (navigator.deviceMemory > 0 && navigator.deviceMemory <= 4));
-  let effectsEnabled = storage.getItem("effects") !== "off";
+  let effectsEnabled = document.documentElement.dataset.effects !== "off";
 
   const setupEffects = () => {
     const toggle = $("#effectsToggle");
+    const hint = $(".effectsSetting small");
     const apply = (enabled, announce = false) => {
       effectsEnabled = enabled;
       document.documentElement.dataset.effects = enabled ? "on" : "off";
       if (toggle) toggle.checked = enabled;
+      if (hint) hint.textContent = enabled ? "爱心、光环与轻微倾斜" : "已关闭装饰，音乐频谱保留";
       if (announce) {
         storage.setItem("effects", enabled ? "on" : "off");
         document.dispatchEvent(new Event("effectschange"));
-        toast(enabled ? "装饰动效已开启" : "装饰动效已关闭，音乐频谱保留");
       }
     };
     apply(effectsEnabled);
@@ -236,67 +233,33 @@
     sync();
   };
 
-  // ---------- music: lazy audio, one bounded visual loop, cancellable playback ----------
-  const createMusic = () => {
-    const bgMusic = $("#bgMusic");
-    const toggleBtn = $("#musicToggle");
-    const nextBtn = $("#nextTrack");
-    const trackName = $("#trackName");
-    const caption = $(".trackCaption");
-    const titleLine = $(".trackTitle");
-    const editionLine = $(".trackEdition");
-    const hint = $("#musicHint");
-    const progress = $("#progress");
-    const seekTrack = $("#seekTrack");
-    const trackTime = $("#trackTime");
-    const playlistDialog = $("#playlistDialog");
-    const playlistShade = $("#playlistShade");
-    const playlistList = $("#playlistList");
-    const closePlaylistBtn = $("#closePlaylist");
+  // Reserve the actual player height (including wrapped titles) for the footer,
+  // keyboard focus and newly revealed answers. No work on scroll or pointermove.
+  const setupLayout = () => {
+    const dock = $("#musicDock");
+    const profile = $(".profileCard");
+    if (!window.ResizeObserver || !dock || !profile) return;
+    const observer = new ResizeObserver(entries => {
+      for (const entry of entries) {
+        const borderBox = entry.borderBoxSize;
+        const box = borderBox && (borderBox[0] || borderBox);
+        const height = Math.ceil(box ? box.blockSize : entry.target.offsetHeight);
+        if (entry.target === dock) {
+          document.body.style.setProperty("--player-space", `calc(${height + 36}px + var(--safeB))`);
+        } else profile.style.setProperty("--profile-height", `${height}px`);
+      }
+    });
+    observer.observe(dock);
+    observer.observe(profile);
+  };
+
+  // ---------- local volume and mute preferences ----------
+  const setupVolume = bgMusic => {
     const volumeControl = $("#musicVolume");
     const volumeHint = $("#volumeHint");
     const muteBtn = $("#muteMusic");
-    const iconPlay = $("#iconPlay");
-    const iconPause = $("#iconPause");
-    const dock = $("#musicDock");
-    const eqEl = $("#eq");
-    if (!bgMusic || !toggleBtn || !dock) return;
-
-    // Read from the original ID3 tags offline: browsing the playlist needs no MP3 requests.
-    const TRACKS = [
-      {"title":"ENDLESS DREAM (エンドレス　ドリーマー)","artist":"shiki"},
-      {"title":"True Blue","artist":"dj TAKA"},
-      {"title":"1998","artist":"Binary Finary"},
-      {"title":"AIR","artist":"Link to you?"},
-      {"title":"C Sharp","artist":"The Quest"},
-      {"title":"Dead of Night","artist":"if found"},
-      {"title":"The Sound of Nature (Extended 2k20 Mix)","artist":"Talla 2XLC/Para X/Mario Lopez"},
-      {"title":"Sparkles","artist":"Tiësto"},
-      {"title":"Healing Dream","artist":"Sunday Club"},
-      {"title":"Destination Sunshine (Tiësto Power Mix)","artist":"Balearic Bill"},
-      {"title":"水の戯れ（ラヴェル） (水之嬉戏（拉威尔作曲）)","artist":"辻井伸行 (つじい のぶゆき)"},
-    ];
-    const TOTAL_TRACKS = TRACKS.length;
-    const savedIndex = Number.parseInt(storage.getItem("trackIndex"), 10);
-    let idx = savedIndex >= 1 && savedIndex <= TOTAL_TRACKS ? savedIndex : 1;
-    let sourceIndex = 0;
-    let operation = 0;
-    let wantsPlayback = false;
-    let failed = false;
-    let interrupted = false;
-    let buffering = false;
-    let pageActive = !document.hidden;
-    let scrubbing = false;
-    let playlistOpen = false;
-    let nativeModal = false;
-    let fallbackSiblings = [];
-    const playlistButtons = [];
-    const mediaSession = "mediaSession" in navigator ? navigator.mediaSession : null;
-
-    // No src, metadata request, AudioContext or decoding until the user plays.
-    bgMusic.preload = "none";
     const savedVolume = storage.getItem("musicVolume");
-    const parsedVolume = savedVolume === null ? NaN : Number(savedVolume);
+    const parsedVolume = savedVolume && savedVolume.trim() ? Number(savedVolume) : NaN;
     const initialVolume = Number.isFinite(parsedVolume) && parsedVolume >= 0 && parsedVolume <= 1 ? parsedVolume : 0.9;
     let lastAudibleVolume = initialVolume > 0 ? initialVolume : 0.9;
     let volumeSupported = true;
@@ -390,18 +353,234 @@
     on(window, "pagehide", persistVolume);
     on(document, "visibilitychange", () => { if (document.hidden) persistVolume(); });
     syncVolume();
+  };
+
+  // ---------- playlist: allocate controls and focus handlers on first open ----------
+  const createPlaylist = (trackName, tracks, currentIndex, selectTrack) => {
+    const playlistDialog = $("#playlistDialog");
+    const playlistShade = $("#playlistShade");
+    const playlistList = $("#playlistList");
+    const closePlaylistBtn = $("#closePlaylist");
+    let playlistOpen = false;
+    let nativeModal = false;
+    let fallbackSiblings = [];
+    const playlistButtons = [];
+    const TOTAL_TRACKS = tracks.length;
+    let selectedButton, focusButton;
+    const setPlaylistTabStop = button => {
+      if (focusButton === button) return;
+      if (focusButton) focusButton.tabIndex = -1;
+      button.tabIndex = 0;
+      focusButton = button;
+    };
+    const syncPlaylistSelection = () => {
+      const current = playlistButtons[currentIndex() - 1];
+      if (!current || current === selectedButton) return;
+      if (selectedButton) {
+        selectedButton.classList.remove("is-current");
+        selectedButton.removeAttribute("aria-current");
+      }
+      selectedButton = current;
+      current.classList.add("is-current");
+      current.setAttribute("aria-current", "true");
+      if (!playlistOpen) setPlaylistTabStop(current);
+    };
+
+    const focusControl = (element, preventScroll = false) => {
+      if (!element || typeof element.focus !== "function") return;
+      try { element.focus({ preventScroll }); } catch { element.focus(); }
+    };
+    const finishPlaylist = () => {
+      if (!playlistOpen) return;
+      playlistOpen = false;
+      if (trackName) trackName.setAttribute("aria-expanded", "false");
+      document.documentElement.classList.remove("playlist-open");
+      playlistDialog.removeAttribute("data-open");
+      if (playlistShade) playlistShade.hidden = true;
+      if (!nativeModal) playlistDialog.removeAttribute("open");
+      for (const state of fallbackSiblings) {
+        if (state.inert === null) state.element.removeAttribute("inert");
+        else state.element.setAttribute("inert", state.inert);
+        if (state.hidden === null) state.element.removeAttribute("aria-hidden");
+        else state.element.setAttribute("aria-hidden", state.hidden);
+      }
+      fallbackSiblings = [];
+      nativeModal = false;
+      focusControl(trackName, true);
+    };
+    const closePlaylist = () => {
+      if (!playlistOpen) return;
+      if (nativeModal && playlistDialog.open && typeof playlistDialog.close === "function") playlistDialog.close();
+      finishPlaylist();
+    };
+    const populatePlaylist = () => {
+      if (!playlistList || playlistButtons.length) return;
+      const fragment = document.createDocumentFragment();
+      for (let number = 1; number <= TOTAL_TRACKS; number++) {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.tabIndex = -1;
+        button.className = "playlistTrack";
+        const track = tracks[number - 1];
+        button.dataset.track = String(number);
+        const title = document.createElement("span");
+        title.className = "songTitle";
+        title.textContent = track.title;
+        const artist = document.createElement("small");
+        artist.className = "songArtist";
+        artist.textContent = track.artist;
+        button.append(title, artist);
+        button.title = `${track.title} — ${track.artist}`;
+        playlistButtons.push(button);
+        fragment.appendChild(button);
+      }
+      playlistList.appendChild(fragment);
+      syncPlaylistSelection();
+    };
+    const openPlaylist = () => {
+      if (!playlistDialog || playlistOpen) return;
+      populatePlaylist();
+      setPlaylistTabStop(playlistButtons[currentIndex() - 1]);
+      playlistOpen = true;
+      nativeModal = false;
+      playlistDialog.setAttribute("role", "dialog");
+      playlistDialog.setAttribute("aria-modal", "true");
+      if (trackName) trackName.setAttribute("aria-expanded", "true");
+      document.documentElement.classList.add("playlist-open");
+      if (typeof playlistDialog.showModal === "function") {
+        try { playlistDialog.showModal(); nativeModal = true; } catch {}
+      }
+      if (!nativeModal) {
+        playlistDialog.setAttribute("open", "");
+        playlistDialog.setAttribute("data-open", "true");
+        if (playlistShade) playlistShade.hidden = false;
+        // Unknown <dialog> elements need both focus containment and background
+        // semantics. Preserve existing attributes exactly when the panel closes.
+        fallbackSiblings = Array.from(document.body.children)
+          .filter(element => element !== playlistDialog && element !== playlistShade && !element.contains(playlistDialog))
+          .map(element => ({ element, inert: element.getAttribute("inert"), hidden: element.getAttribute("aria-hidden") }));
+        for (const state of fallbackSiblings) {
+          state.element.setAttribute("inert", "");
+          state.element.setAttribute("aria-hidden", "true");
+        }
+      }
+      focusControl(playlistButtons[currentIndex() - 1] || closePlaylistBtn);
+    };
+
+    on(playlistList, "focusin", event => {
+      const button = event.target.closest("button[data-track]");
+      if (button) setPlaylistTabStop(button);
+    });
+    on(playlistList, "click", event => {
+      const button = event.target.closest("button[data-track]");
+      if (!button) return;
+      selectTrack(Number(button.dataset.track));
+      closePlaylist();
+    });
+    on(playlistList, "keydown", event => {
+      const button = event.target.closest("button[data-track]");
+      if (!button || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+      const index = Number(button.dataset.track) - 1;
+      let next;
+      switch (event.key) {
+        case "ArrowRight": next = index + 1; break;
+        case "ArrowLeft": next = index - 1; break;
+        case "ArrowDown": next = index + 2; break;
+        case "ArrowUp": next = index - 2; break;
+        case "Home": next = 0; break;
+        case "End": next = TOTAL_TRACKS - 1; break;
+        default: return;
+      }
+      event.preventDefault();
+      focusControl(playlistButtons[clamp(next, 0, TOTAL_TRACKS - 1)]);
+    });
+    on(closePlaylistBtn, "click", closePlaylist);
+    on(playlistShade, "click", closePlaylist);
+    on(playlistDialog, "cancel", event => { event.preventDefault(); closePlaylist(); });
+    on(playlistDialog, "close", () => { if (!playlistDialog.open) finishPlaylist(); });
+    on(playlistDialog, "click", event => {
+      if (event.target !== playlistDialog) return;
+      const box = playlistDialog.getBoundingClientRect();
+      if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) closePlaylist();
+    });
+    on(document, "click", event => {
+      if (!playlistOpen || nativeModal || playlistDialog.contains(event.target)) return;
+      event.preventDefault();
+      event.stopPropagation();
+      closePlaylist();
+    }, true);
+    on(document, "keydown", event => {
+      if (!playlistOpen) return;
+      if (event.key === "Escape") { event.preventDefault(); closePlaylist(); return; }
+      if (event.key !== "Tab") return;
+      const controls = $$("button, input, a[href], [tabindex]", playlistDialog)
+        .filter(element => element.tabIndex >= 0 && !element.disabled && !element.hidden && element.getClientRects().length);
+      if (!controls.length) { event.preventDefault(); return; }
+      const first = controls[0], last = controls[controls.length - 1];
+      const outside = !playlistDialog.contains(document.activeElement);
+      if (event.shiftKey && (document.activeElement === first || outside)) { event.preventDefault(); focusControl(last); }
+      else if (!event.shiftKey && (document.activeElement === last || outside)) { event.preventDefault(); focusControl(first); }
+    });
+    on(document, "focusin", event => {
+      if (playlistOpen && !playlistDialog.contains(event.target)) focusControl(playlistButtons[currentIndex() - 1] || closePlaylistBtn);
+    });
+    return { open: openPlaylist, sync: syncPlaylistSelection };
+  };
+
+  // ---------- music: lazy audio, one bounded visual loop, cancellable playback ----------
+  const createMusic = () => {
+    const bgMusic = $("#bgMusic");
+    const toggleBtn = $("#musicToggle");
+    const nextBtn = $("#nextTrack");
+    const trackName = $("#trackName");
+    const caption = $(".trackCaption");
+    const titleLine = $(".trackTitle");
+    const editionLine = $(".trackEdition");
+    const hint = $("#musicHint");
+    const progress = $("#progress");
+    const seekTrack = $("#seekTrack");
+    const trackTime = $("#trackTime");
+    const dockTime = $("#dockTime");
+    const dock = $("#musicDock");
+    const eqEl = $("#eq");
+    if (!bgMusic || !toggleBtn || !dock) return;
+
+    const TRACKS = $$("#musicLibrary a").map(link => ({
+      title: link.textContent, artist: link.dataset.artist, src: link.getAttribute("href"),
+    }));
+    const TOTAL_TRACKS = TRACKS.length;
+    if (!TOTAL_TRACKS) return;
+    $("#trackCount").textContent = `${TOTAL_TRACKS} 首私藏，`;
+    const savedIndex = Number(storage.getItem("trackIndex"));
+    let idx = Number.isInteger(savedIndex) && savedIndex >= 1 && savedIndex <= TOTAL_TRACKS ? savedIndex : 1;
+    let sourceIndex = 0;
+    let operation = 0;
+    let wantsPlayback = false;
+    let failed = false;
+    let interrupted = false;
+    let playing = false;
+    let pageActive = !document.hidden;
+    let scrubbing = false;
+    const mediaSession = "mediaSession" in navigator ? navigator.mediaSession : null;
+
+    // No src, metadata request, AudioContext or decoding until the user plays.
+    bgMusic.preload = "none";
+    setupVolume(bgMusic);
+    let playlist;
 
     const setHint = text => { if (hint && hint.textContent !== text) hint.textContent = text; };
-    const setPlayingUI = playing => {
-      document.body.classList.toggle("is-playing", playing);
-      dock.classList.toggle("playing", playing);
-      if (iconPlay) iconPlay.style.display = playing ? "none" : "block";
-      if (iconPause) iconPause.style.display = playing ? "block" : "none";
-      toggleBtn.setAttribute("aria-label", playing ? "暂停音乐" : "播放音乐");
-      toggleBtn.setAttribute("aria-pressed", String(playing));
-      toggleBtn.title = playing ? "暂停音乐" : "播放音乐";
+    let previousPlaybackState;
+    const setPlayingUI = active => {
+      const state = active ? "playing" : (sourceIndex ? "paused" : "none");
+      if (previousPlaybackState === state) return;
+      previousPlaybackState = state;
+      document.body.classList.toggle("is-playing", active);
+      dock.classList.toggle("playing", active);
+      toggleBtn.title = active ? "暂停音乐" : "播放音乐";
+      toggleBtn.setAttribute("aria-label", toggleBtn.title);
+      toggleBtn.setAttribute("aria-pressed", String(active));
       if (mediaSession) {
-        try { mediaSession.playbackState = playing ? "playing" : (sourceIndex ? "paused" : "none"); } catch {}
+        try { mediaSession.playbackState = state; } catch {}
       }
     };
 
@@ -410,48 +589,62 @@
     let srcNode = null;
     let analyserUnavailable = false;
     let pendingResumes = 0;
-    const resumeAudio = () => {
-      if (!audioCtx) return Promise.resolve();
+    const resumeAudio = async () => {
+      if (!audioCtx) return;
+      const ctx = audioCtx;
       pendingResumes++;
-      // Queue every resume so a preceding asynchronous suspend cannot win.
-      return audioCtx.resume().finally(() => {
+      try {
+        // Always queue resume: an earlier suspend may still be in flight.
+        await ctx.resume();
+      } catch {
+        // A browser can permit HTML audio but refuse Web Audio. Before the
+        // source is routed, this leaves native playback completely intact.
+        if (ctx === audioCtx && !srcNode) disableAnalyser();
+      } finally {
         pendingResumes--;
-        syncAudioState();
-      });
+        if (ctx === audioCtx) syncAudioState();
+      }
+    };
+    const disableAnalyser = () => {
+      analyserUnavailable = true;
+      analyser = null;
+      const ctx = audioCtx;
+      audioCtx = null;
+      if (ctx) void ctx.close().catch(() => {});
     };
     const setupAnalyser = () => {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       // file:// media can play natively but becomes silent when routed through
       // MediaElementAudioSource (opaque-origin CORS). HTTP previews get real EQ.
-      if (!Ctx || window.location.protocol === "file:") return Promise.resolve();
-      if (analyserUnavailable) return resumeAudio();
+      if (!Ctx || window.location.protocol === "file:" || analyserUnavailable) return;
       if (!audioCtx) {
         try {
           audioCtx = new Ctx();
-          on(audioCtx, "statechange", () => syncAudioState());
-          analyser = audioCtx.createAnalyser();
-          analyser.fftSize = 2048;
-          analyser.minDecibels = -90;
-          analyser.maxDecibels = -15;
-          analyser.smoothingTimeConstant = 0.15;
-          srcNode = audioCtx.createMediaElementSource(bgMusic);
-          srcNode.connect(analyser);
-          analyser.connect(audioCtx.destination);
+          on(audioCtx, "statechange", syncAudioState);
         } catch {
-          // If Web Audio is unavailable, the native player must still work.
-          analyserUnavailable = true;
-          analyser = null;
-          if (srcNode) {
-            srcNode.disconnect();
-            srcNode.connect(audioCtx.destination);
-          } else {
-            if (audioCtx) void audioCtx.close().catch(() => {});
-            audioCtx = null;
-          }
+          disableAnalyser();
+          return;
         }
       }
-      // Always queue resume, including if a previous pause is still suspending.
-      return resumeAudio();
+      void resumeAudio();
+    };
+    // Creating a media source redirects sound permanently. Only do that after
+    // the context is running, with a direct route independent of the analyser.
+    const connectAnalyser = () => {
+      if (srcNode || !wantsPlayback) return;
+      try {
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 2048;
+        analyser.minDecibels = -90;
+        analyser.maxDecibels = -15;
+        analyser.smoothingTimeConstant = 0.15;
+        srcNode = audioCtx.createMediaElementSource(bgMusic);
+        srcNode.connect(audioCtx.destination);
+        srcNode.connect(analyser);
+      } catch {
+        analyser = null;
+        if (!srcNode) disableAnalyser();
+      }
     };
 
     let previousProgress = "";
@@ -489,7 +682,11 @@
     };
     const paintTime = (position, duration) => {
       const timeText = `${formatTime(position)} / ${duration > 0 ? formatTime(duration) : "--:--"}`;
-      if (trackTime && previousTimeText !== timeText) { trackTime.textContent = timeText; previousTimeText = timeText; }
+      if (previousTimeText !== timeText) {
+        if (trackTime) trackTime.textContent = timeText;
+        if (dockTime) dockTime.textContent = duration ? timeText : "";
+        previousTimeText = timeText;
+      }
       const seekText = duration > 0 ? timeText : "播放音乐后可调整进度";
       if (seekTrack && previousSeekText !== seekText) { seekTrack.setAttribute("aria-valuetext", seekText); previousSeekText = seekText; }
     };
@@ -497,7 +694,7 @@
       if (!pageActive) return;
       const duration = currentDuration();
       if (seekTrack && previousSeekDisabled !== !duration) { seekTrack.disabled = !duration; previousSeekDisabled = !duration; }
-      if (!duration) scrubbing = false;
+      if (!duration) endScrub();
       if (scrubbing) return;
       const position = duration ? clamp(bgMusic.currentTime, 0, duration) : 0;
       const ratio = duration ? position / duration : 0;
@@ -529,17 +726,30 @@
     on(seekTrack, "input", () => {
       const duration = currentDuration();
       if (!duration) return;
-      scrubbing = true;
+      if (!scrubbing) {
+        scrubbing = true;
+        dock.classList.add("scrubbing");
+        resetTilt();
+      }
       previousSeekValue = seekTrack.value;
       const ratio = clamp(Number(seekTrack.value) / 1000, 0, 1);
       paintProgress(ratio);
       paintTime(ratio * duration, duration);
     });
-    on(seekTrack, "change", () => {
+    const endScrub = () => {
+      if (!scrubbing) return;
       scrubbing = false;
+      dock.classList.remove("scrubbing");
+    };
+    on(seekTrack, "change", () => {
+      endScrub();
       seekTo(Number(seekTrack.value) / 1000 * currentDuration());
     });
-    const cancelScrub = () => { scrubbing = false; updateProgress(); };
+    const cancelScrub = () => { endScrub(); updateProgress(); };
+    // Returning the thumb to its starting point need not fire "change".
+    on(seekTrack, "pointerup", () => {
+      if (scrubbing) setTimeout(() => { if (scrubbing) cancelScrub(); }, 0);
+    });
     on(seekTrack, "pointercancel", cancelScrub);
     on(seekTrack, "blur", cancelScrub);
 
@@ -547,7 +757,7 @@
     let loadingSpectrum = false;
     let lastSpectrumAttempt = -1;
     let spectrumRetries = 0;
-    const canVisualize = () => pageActive && !bgMusic.paused && !bgMusic.ended && !buffering &&
+    const canVisualize = () => pageActive && playing && wantsPlayback && !bgMusic.paused && !bgMusic.ended && !bgMusic.seeking &&
       audioCtx && audioCtx.state === "running" && analyser && eqEl;
     const stopViz = (reset = false) => {
       if (spectrum) spectrum.stop(reset);
@@ -561,7 +771,7 @@
       const url = spectrumRetries ? spectrumURL + "?retry=" + spectrumRetries : spectrumURL;
       import(url).then(module => {
         spectrum = module.createSpectrum({
-          analyser, eqEl, dock, toggleBtn, motionQuery, finePointerQuery, constrainedDevice,
+          analyser, audio: bgMusic, eqEl, dock, toggleBtn, motionQuery, finePointerQuery, constrainedDevice,
           effectsEnabled: () => effectsEnabled, canVisualize,
           isPageActive: () => pageActive, wantsPlayback: () => wantsPlayback,
         });
@@ -574,9 +784,9 @@
 
     const syncAudioState = () => {
       if (!audioCtx) return;
-      if (audioCtx.state === "running") { syncViz(); return; }
+      if (audioCtx.state === "running") { connectAnalyser(); syncViz(); return; }
       stopViz();
-      if (wantsPlayback && !bgMusic.paused && (audioCtx.state === "interrupted" || pendingResumes === 0)) {
+      if (srcNode && wantsPlayback && !bgMusic.paused && (audioCtx.state === "interrupted" || pendingResumes === 0)) {
         interrupted = true;
         wantsPlayback = false;
         operation++;
@@ -589,12 +799,15 @@
     const failPlayback = () => {
       if (failed) return;
       failed = true;
+      playing = false;
       wantsPlayback = false;
       operation++;
       bgMusic.pause();
       if (audioCtx) void audioCtx.suspend().catch(() => {});
       setPlayingUI(false);
       stopViz(true);
+      updateProgress();
+      syncMediaPosition();
       setHint("音乐：暂时无法播放，请重试");
       toast("这首音乐暂时无法播放，请重试或切换下一首");
     };
@@ -606,26 +819,23 @@
     };
 
     const play = async () => {
+      if (wantsPlayback && sourceIndex === idx && !bgMusic.paused) return;
       const request = ++operation;
       wantsPlayback = true;
       failed = false;
       interrupted = false;
-      buffering = false;
+      playing = false;
       setHint("音乐：加载中…");
       setPlayingUI(true);
       if (sourceIndex !== idx || bgMusic.error) {
         sourceIndex = idx;
-        bgMusic.src = `${idx}.mp3`;
+        bgMusic.src = TRACKS[idx - 1].src;
       }
       updateMediaMetadata();
       try {
         // Start both in the user gesture; awaiting resume first can lose activation.
-        const ready = setupAnalyser();
-        const started = bgMusic.play();
-        await Promise.all([ready, started]);
-        if (request !== operation || !wantsPlayback) return;
-        setHint("音乐：正在播放");
-        syncViz();
+        setupAnalyser();
+        await bgMusic.play();
       } catch {
         // load()/pause()/rapid next clicks may abort an obsolete play promise.
         if (request === operation && wantsPlayback) failPlayback();
@@ -633,6 +843,7 @@
     };
 
     const pause = () => {
+      playing = false;
       wantsPlayback = false;
       interrupted = false;
       operation++;
@@ -641,14 +852,6 @@
       stopViz();
       updateProgress();
       setHint("音乐：已暂停");
-    };
-
-    const syncPlaylistSelection = () => {
-      for (let i = 0; i < playlistButtons.length; i++) {
-        const selected = i + 1 === idx;
-        playlistButtons[i].classList.toggle("is-current", selected);
-        playlistButtons[i].setAttribute("aria-current", String(selected));
-      }
     };
 
     const setTrack = (index, autoplay = false) => {
@@ -669,8 +872,8 @@
         bgMusic.removeAttribute("src");
         bgMusic.load();
       }
-      scrubbing = false;
-      buffering = false;
+      endScrub();
+      playing = false;
       if (changed) storage.setItem("trackIndex", String(idx));
       if (trackName) {
         const track = TRACKS[idx - 1];
@@ -686,7 +889,7 @@
         trackName.title = `${track.title} — ${track.artist} · 打开歌单与播放设置`;
         trackName.setAttribute("aria-label", `${track.title}，${track.artist}，打开歌单与播放设置`);
       }
-      syncPlaylistSelection();
+      if (playlist) playlist.sync();
       updateProgress();
       syncMediaPosition();
       if (autoplay) void play();
@@ -696,141 +899,14 @@
       }
     };
 
-    const focusControl = (element, preventScroll = false) => {
-      if (!element || typeof element.focus !== "function") return;
-      try { element.focus({ preventScroll }); } catch { element.focus(); }
-    };
-    const finishPlaylist = () => {
-      if (!playlistOpen) return;
-      playlistOpen = false;
-      if (trackName) trackName.setAttribute("aria-expanded", "false");
-      document.documentElement.classList.remove("playlist-open");
-      playlistDialog.removeAttribute("data-open");
-      if (playlistShade) playlistShade.hidden = true;
-      if (!nativeModal) playlistDialog.removeAttribute("open");
-      for (const state of fallbackSiblings) {
-        if (state.inert === null) state.element.removeAttribute("inert");
-        else state.element.setAttribute("inert", state.inert);
-        if (state.hidden === null) state.element.removeAttribute("aria-hidden");
-        else state.element.setAttribute("aria-hidden", state.hidden);
-      }
-      fallbackSiblings = [];
-      nativeModal = false;
-      focusControl(trackName, true);
-    };
-    const closePlaylist = () => {
-      if (!playlistOpen) return;
-      if (nativeModal && playlistDialog.open && typeof playlistDialog.close === "function") playlistDialog.close();
-      finishPlaylist();
-    };
-    const populatePlaylist = () => {
-      if (!playlistList || playlistButtons.length) return;
-      const fragment = document.createDocumentFragment();
-      for (let number = 1; number <= TOTAL_TRACKS; number++) {
-        const button = document.createElement("button");
-        button.type = "button";
-        button.className = "playlistTrack";
-        const track = TRACKS[number - 1];
-        button.dataset.track = String(number);
-        const title = document.createElement("span");
-        title.className = "songTitle";
-        title.textContent = track.title;
-        const artist = document.createElement("small");
-        artist.className = "songArtist";
-        artist.textContent = track.artist;
-        button.append(title, artist);
-        button.title = `${track.title} — ${track.artist}`;
-        playlistButtons.push(button);
-        fragment.appendChild(button);
-      }
-      playlistList.appendChild(fragment);
-      syncPlaylistSelection();
-    };
-    const openPlaylist = () => {
-      if (!playlistDialog || playlistOpen) return;
-      populatePlaylist();
-      playlistOpen = true;
-      nativeModal = false;
-      playlistDialog.setAttribute("role", "dialog");
-      playlistDialog.setAttribute("aria-modal", "true");
-      if (trackName) trackName.setAttribute("aria-expanded", "true");
-      document.documentElement.classList.add("playlist-open");
-      updateProgress();
-      if (typeof playlistDialog.showModal === "function") {
-        try { playlistDialog.showModal(); nativeModal = true; } catch {}
-      }
-      if (!nativeModal) {
-        playlistDialog.setAttribute("open", "");
-        playlistDialog.setAttribute("data-open", "true");
-        if (playlistShade) playlistShade.hidden = false;
-        // Unknown <dialog> elements need both focus containment and background
-        // semantics. Preserve existing attributes exactly when the panel closes.
-        fallbackSiblings = Array.from(document.body.children)
-          .filter(element => element !== playlistDialog && element !== playlistShade && !element.contains(playlistDialog))
-          .map(element => ({ element, inert: element.getAttribute("inert"), hidden: element.getAttribute("aria-hidden") }));
-        for (const state of fallbackSiblings) {
-          state.element.setAttribute("inert", "");
-          state.element.setAttribute("aria-hidden", "true");
-        }
-      }
-      focusControl(playlistButtons[idx - 1] || closePlaylistBtn);
-    };
-
-    on(playlistList, "click", event => {
-      const button = event.target.closest("button[data-track]");
-      if (!button) return;
-      const number = Number(button.dataset.track);
+    const selectTrack = number => {
       if (number !== idx) setTrack(number, true);
       else if (bgMusic.paused && !wantsPlayback) void play();
-      closePlaylist();
-    });
-    on(playlistList, "keydown", event => {
-      const button = event.target.closest("button[data-track]");
-      if (!button || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-      const index = Number(button.dataset.track) - 1;
-      let next;
-      switch (event.key) {
-        case "ArrowRight": next = index + 1; break;
-        case "ArrowLeft": next = index - 1; break;
-        case "ArrowDown": next = index + 2; break;
-        case "ArrowUp": next = index - 2; break;
-        case "Home": next = 0; break;
-        case "End": next = TOTAL_TRACKS - 1; break;
-        default: return;
-      }
-      event.preventDefault();
-      focusControl(playlistButtons[clamp(next, 0, TOTAL_TRACKS - 1)]);
-    });
-    on(trackName, "click", openPlaylist);
-    on(closePlaylistBtn, "click", closePlaylist);
-    on(playlistShade, "click", closePlaylist);
-    on(playlistDialog, "cancel", event => { event.preventDefault(); closePlaylist(); });
-    on(playlistDialog, "close", () => { if (!playlistDialog.open) finishPlaylist(); });
-    on(playlistDialog, "click", event => {
-      if (event.target !== playlistDialog) return;
-      const box = playlistDialog.getBoundingClientRect();
-      if (event.clientX < box.left || event.clientX > box.right || event.clientY < box.top || event.clientY > box.bottom) closePlaylist();
-    });
-    on(document, "click", event => {
-      if (!playlistOpen || nativeModal || playlistDialog.contains(event.target)) return;
-      event.preventDefault();
-      event.stopPropagation();
-      closePlaylist();
-    }, true);
-    on(document, "keydown", event => {
-      if (!playlistOpen) return;
-      if (event.key === "Escape") { event.preventDefault(); closePlaylist(); return; }
-      if (event.key !== "Tab") return;
-      const controls = $$("button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])", playlistDialog)
-        .filter(element => !element.hidden && element.getClientRects().length);
-      if (!controls.length) { event.preventDefault(); return; }
-      const first = controls[0], last = controls[controls.length - 1];
-      const outside = !playlistDialog.contains(document.activeElement);
-      if (event.shiftKey && (document.activeElement === first || outside)) { event.preventDefault(); focusControl(last); }
-      else if (!event.shiftKey && (document.activeElement === last || outside)) { event.preventDefault(); focusControl(first); }
-    });
-    on(document, "focusin", event => {
-      if (playlistOpen && !playlistDialog.contains(event.target)) focusControl(playlistButtons[idx - 1] || closePlaylistBtn);
+    };
+    on(trackName, "click", () => {
+      if (!playlist) playlist = createPlaylist(trackName, TRACKS, () => idx, selectTrack);
+      updateProgress();
+      playlist.open();
     });
 
     if (mediaSession && typeof mediaSession.setActionHandler === "function") {
@@ -855,16 +931,17 @@
       if (bgMusic.paused) return;
       wantsPlayback = true;
       setPlayingUI(true);
-      if (audioCtx && audioCtx.state !== "running") void resumeAudio().catch(() => {});
+      if (audioCtx && audioCtx.state !== "running" && !pendingResumes) void resumeAudio();
     });
     on(bgMusic, "playing", () => {
       if (bgMusic.paused) return;
-      buffering = false;
+      playing = true;
       setHint("音乐：正在播放");
       syncViz();
     });
     on(bgMusic, "pause", () => {
       if (!bgMusic.paused) return;
+      playing = false;
       // A natural end queues pause before ended; retain its intent so only
       // active listening advances. Seeking a paused song to End stays paused.
       const naturalEnd = bgMusic.ended && wantsPlayback;
@@ -878,11 +955,13 @@
     });
     on(bgMusic, "waiting", () => {
       if (!wantsPlayback) return;
-      buffering = true;
+      playing = false;
       setHint("音乐：缓冲中…");
       stopViz();
     });
     on(bgMusic, "timeupdate", () => { updateProgress(); syncMediaPosition(false); });
+    on(bgMusic, "seeking", () => stopViz());
+    on(bgMusic, "seeked", syncViz);
     for (const event of ["loadedmetadata", "durationchange", "seeked", "emptied", "ratechange"]) {
       on(bgMusic, event, () => { updateProgress(); syncMediaPosition(); });
     }
@@ -901,7 +980,7 @@
     let bounds = null;
     let pointerX = 0;
     let pointerY = 0;
-    const canTilt = () => pageActive && effectsEnabled && finePointerQuery.matches && !constrainedDevice && !motionQuery.matches;
+    const canTilt = () => pageActive && !scrubbing && effectsEnabled && finePointerQuery.matches && !constrainedDevice && !motionQuery.matches;
     const resetTilt = () => {
       cancelAnimationFrame(tiltRAF);
       tiltRAF = 0;
@@ -940,12 +1019,12 @@
     on(document, "effectschange", () => { resetTilt(); stopViz(); syncViz(); });
     on(document, "visibilitychange", () => {
       pageActive = !document.hidden;
-      scrubbing = false;
+      endScrub();
       resetTilt();
       updateProgress();
       syncViz();
     });
-    on(window, "pagehide", () => { pageActive = false; scrubbing = false; resetTilt(); stopViz(); });
+    on(window, "pagehide", () => { pageActive = false; endScrub(); resetTilt(); stopViz(); });
     on(window, "pageshow", () => { pageActive = !document.hidden; updateProgress(); syncViz(); });
 
     setTrack(idx);
@@ -968,21 +1047,21 @@
     detectFlexGap();
     setupEffects();
 
-    const moodBtns = moodButtons;
-    for (let i = 0; i < moodBtns.length; i++) {
-      const b = moodBtns[i];
-      on(b, "click", () => setMood(b.dataset.moodBtn));
-    }
-    setMood(storage.getItem("mood"), false);
+    for (const button of moodButtons) on(button, "click", () => setMood(button.dataset.moodBtn));
+    setMood(document.documentElement.dataset.mood, false);
     createHearts();
 
+    const showResult = box => {
+      revealText($(".left", box));
+      box.scrollIntoView({ block: "nearest", behavior: effectsEnabled && !motionQuery.matches ? "smooth" : "auto" });
+    };
+    const ideaTitle = $("#ideaTitle");
+    const ideaSub = $("#ideaSub");
     on($("#ideaBtn"), "click", () => {
       const it = pick(IDEAS);
-      const ideaTitle = $("#ideaTitle");
-      const ideaSub = $("#ideaSub");
       if (ideaTitle) ideaTitle.textContent = it.t;
       if (ideaSub) ideaSub.textContent = it.s;
-      revealText(ideaTitle && ideaTitle.parentElement);
+      showResult($("#ideaBox"));
       toast("💡 灵感已刷新");
     });
 
@@ -999,7 +1078,7 @@
       funState = it;
       if (funTitle) funTitle.textContent = it.t;
       if (funSub) funSub.textContent = it.s;
-      revealText(funTitle && funTitle.parentElement);
+      showResult($("#funBox"));
     };
 
     on($("#funQBtn"), "click", () => {
@@ -1017,6 +1096,7 @@
     });
 
     createMusic();
+    setupLayout();
   };
 
   if (document.readyState === "loading") {

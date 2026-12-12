@@ -5,8 +5,8 @@ const path = require('node:path');
 const http = require('node:http');
 const zlib = require('node:zlib');
 const crypto = require('node:crypto');
-const { build, project, validateReferences } = require('../tools/build.cjs');
-const { startServer } = require('../tools/serve.cjs');
+const { build, project, validateReferences, refreshInlineHashes, trackFiles } = require('../tools/build.cjs');
+const { withTestSite } = require('./preview.cjs');
 const get = (origin, resource, options = {}) => new Promise((resolve, reject) => {
   const req = http.request(new URL(resource, origin), options, res => {
     const chunks = [];
@@ -16,17 +16,25 @@ const get = (origin, resource, options = {}) => new Promise((resolve, reject) =>
   req.on('error', reject); req.end();
 });
 
-test('Published assets, compression, caching and audio streaming', async t => {
-  const outDir = path.join(project, 'test-results/build');
-  const manifest = await build(outDir);
-  const { server, origin } = await startServer({ root: outDir, production: true });
-  t.after(() => new Promise(resolve => { server.close(resolve); server.closeAllConnections(); }));
+test('Development CSP and the catalogue match the static document', async () => {
+  const html = await fs.readFile(path.join(project, 'index.html'), 'utf8');
+  assert.equal(refreshInlineHashes(html), html, 'Run npm run sync:csp after editing inline styles or scripts');
+  assert.deepEqual(trackFiles(html), Array.from({ length: 11 }, (_, i) => `${i + 1}.mp3`));
+  assert.throws(() => trackFiles(html.replace('href="2.mp3"', 'href="1.mp3"')), /duplicate/);
+  assert.throws(() => trackFiles(html.replace('href="1.mp3"', 'href="../1.mp3"')), /Invalid song/);
+  const graph = JSON.parse(html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/)[1])['@graph'];
+  const channels = [...html.matchAll(/<a class="linkCard" href="([^"]+)"/g)].map(match => match[1]);
+  assert.deepEqual(graph.find(item => item['@type'] === 'Person').sameAs.sort(), channels.sort());
+});
+
+test('Published assets, compression, caching and audio streaming', t => withTestSite(async ({ outDir, manifest, origin }) => {
   const html = await fs.readFile(path.join(outDir, 'index.html'), 'utf8');
   await t.test('Every local HTML reference exists with exact filename case', async () => {
     const refs = [...html.matchAll(/(?:src|href)="([^"#]+)"|url\('([^']+)'\)/g)].map(match => match[1] || match[2]);
     for (const ref of refs.filter(ref => !/^https?:/.test(ref))) {
       assert(manifest.files.includes(ref), `Missing published reference: ${ref}`);
-      assert.equal((await get(origin, ref)).status, 200);
+      const method = ref.endsWith('.mp3') ? 'HEAD' : 'GET';
+      assert.equal((await get(origin, ref, { method })).status, 200);
     }
     assert.equal(manifest.files.filter(file => file.endsWith('.mp3')).length, 11);
     assert.equal(manifest.files.filter(file => /\.(jpg|cjs)$/.test(file) && !/^assets\/share-card\.[a-f0-9]{12}\.jpg$/.test(file)).length, 0);
@@ -79,6 +87,8 @@ test('Published assets, compression, caching and audio streaming', async t => {
     assert.equal(page.headers['referrer-policy'], 'strict-origin-when-cross-origin');
     assert.equal(page.headers['permissions-policy'], undefined);
     assert(!/unsafe-inline|unsafe-eval/.test(/(?:^|;)\s*script-src\s+([^;]+)/.exec(policy)[1]));
+    assert(!policy.includes('unsafe-inline'));
+    assert.equal(refreshInlineHashes(html), html);
     assert(policy.includes("default-src 'self'"));
     assert(policy.includes("object-src 'none'"));
     assert(policy.includes("base-uri 'self'"));
@@ -132,6 +142,13 @@ test('Published assets, compression, caching and audio streaming', async t => {
     // audio-reactive effects. No third-party runtime bundle is shipped.
     const transferBudget = 28 * 1024;
     assert(manifest.text.brotliBytes < transferBudget, `Brotli text budget exceeded: ${manifest.text.brotliBytes} / ${transferBudget} bytes`);
+    const { index, app, styles, spectrum } = manifest.transfers;
+    const initialText = index.brotliBytes + app.brotliBytes + styles.brotliBytes;
+    assert.equal(initialText + spectrum.brotliBytes, manifest.text.brotliBytes);
+    const icons = manifest.files.filter(file => file.endsWith('.webp'));
+    const images = await Promise.all(icons.map(file => fs.stat(path.join(outDir, file))));
+    const initial = initialText + images.reduce((sum, image) => sum + image.size, 0);
+    assert(initial < 40 * 1024, `Initial page with WebP assets exceeds 40 KiB: ${initial}`);
   });
   await t.test('Hashed assets are immutable; HTML revalidates with ETag', async () => {
     const page = await get(origin, '/');
@@ -199,4 +216,27 @@ test('Published assets, compression, caching and audio streaming', async t => {
     assert.equal((await get(origin, '/', { method: 'POST' })).status, 405);
     assert.equal((await get(origin, '/', { headers: { Host: 'attacker.example' } })).status, 421);
   });
-});
+  await t.test('Rebuild reuses unchanged tracks, repairs same-length edits and retires only known hashes', async () => {
+    const untouched = path.join(outDir, '9.mp3');
+    const edited = path.join(outDir, '1.mp3');
+    const before = await fs.stat(untouched);
+    const file = await fs.open(edited, 'r+');
+    try {
+      const byte = Buffer.alloc(1);
+      await file.read(byte, 0, 1, 0);
+      byte[0] ^= 1;
+      await file.write(byte, 0, 1, 0);
+    } finally { await file.close(); }
+    const stale = 'styles.111111111111.css';
+    const keep = 'local-notes.txt';
+    await fs.writeFile(path.join(outDir, stale), 'old');
+    await fs.writeFile(path.join(outDir, keep), 'personal');
+    await fs.writeFile(path.join(outDir, 'build-manifest.json'), JSON.stringify({ files: [...manifest.files, stale, keep] }));
+    const rebuilt = await build(outDir);
+    assert.deepEqual(rebuilt, manifest);
+    assert.equal((await fs.stat(untouched)).mtimeMs, before.mtimeMs);
+    assert((await fs.readFile(edited)).equals(await fs.readFile(path.join(project, '1.mp3'))));
+    await assert.rejects(fs.stat(path.join(outDir, stale)), { code: 'ENOENT' });
+    assert.equal(await fs.readFile(path.join(outDir, keep), 'utf8'), 'personal');
+  });
+}));
