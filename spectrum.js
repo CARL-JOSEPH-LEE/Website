@@ -1,3 +1,82 @@
+// A short oscilloscope trace lives only in the empty part of a wide player.
+// It reuses the analyser's existing PCM samples and the spectrum's clock.
+function createTrace(player, samples, floatingPoint) {
+  const wide = window.matchMedia("(min-width:861px) and (min-height:451px) and (hover:hover) and (pointer:fine)");
+  const width = 320, height = 44, mid = height / 2;
+  const count = 65, step = width / (count - 1);
+  const curve = new Float32Array(count);
+  const envelope = curve.map((_, i) => Math.sin(Math.PI * i / (count - 1)));
+  const stride = Math.floor(samples.length / (count * 2));
+  const read = floatingPoint ? index => samples[index] : index => (samples[index] - 128) / 128;
+  let ctx, ink, mood, lastDraw = 0, unavailable = false;
+
+  const prepare = () => {
+    if (!ctx) {
+      const surface = document.createElement("canvas");
+      surface.className = "audioTrace";
+      surface.setAttribute("aria-hidden", "true");
+      surface.width = width * 2; surface.height = height * 2;
+      try { ctx = surface.getContext("2d"); } catch {}
+      if (!ctx) { unavailable = true; return false; }
+      ctx.scale(2, 2);
+      ctx.lineJoin = "round";
+      surface.addEventListener("contextrestored", () => { ctx.scale(2, 2); mood = null; });
+      player.dock.querySelector(".dockLeft").appendChild(surface);
+    }
+    const selected = document.documentElement.dataset.mood;
+    if (mood !== selected) {
+      mood = selected;
+      const theme = getComputedStyle(player.dock);
+      ink = ctx.createLinearGradient(0, 0, width, 0);
+      ink.addColorStop(0, "transparent");
+      ink.addColorStop(.22, theme.getPropertyValue("--a1"));
+      ink.addColorStop(.5, "#fff");
+      ink.addColorStop(.78, theme.getPropertyValue("--a3"));
+      ink.addColorStop(1, "transparent");
+    }
+    return true;
+  };
+
+  const stroke = scale => {
+    ctx.beginPath();
+    ctx.moveTo(0, mid);
+    for (let i = 1; i < count - 1; i++) {
+      ctx.quadraticCurveTo(i * step, mid + scale * curve[i],
+        (i + .5) * step, mid + scale * .5 * (curve[i] + curve[i + 1]));
+    }
+    ctx.lineTo(width, mid);
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+  };
+  const draw = (time, rms, gain, kick) => {
+    if (!wide.matches || unavailable || !player.effectsEnabled() || player.motionQuery.matches ||
+        time - lastDraw < (player.constrainedDevice ? 80 : 40) || !prepare()) return;
+    lastDraw = time;
+    // Lock onto a rising zero crossing. Average short sample windows and
+    // smooth consecutive traces so a steady note doesn't jump between frames.
+    let start = 1;
+    while (start < samples.length / 2 && (read(start - 1) > 0 || read(start) <= 0)) start++;
+    const amplitude = gain * 16 / Math.max(.18, rms * 1.5);
+    for (let i = 1; i < count - 1; i++) {
+      let sum = 0;
+      const offset = start + i * stride;
+      for (let j = 0; j < stride; j++) sum += read(offset + j);
+      const y = Math.max(-20, Math.min(20, sum * amplitude / stride));
+      curve[i] += (envelope[i] * y - curve[i]) * .56;
+    }
+    ctx.clearRect(0, 0, width, height);
+    ctx.strokeStyle = ink;
+    ctx.globalAlpha = .22;
+    stroke(.65);
+    ctx.globalAlpha = .62 + kick * .25;
+    stroke(-1);
+    ctx.lineWidth = 4;
+    ctx.globalAlpha = .09 + kick * .08;
+    ctx.stroke();
+  };
+  return { draw, reset: () => { curve.fill(0); lastDraw = 0; } };
+}
+
 // Loaded on first playback. The player owns the audio graph and its lifecycle.
 export function createSpectrum(player) {
   const analyser = player.analyser;
@@ -14,6 +93,7 @@ export function createSpectrum(player) {
   const freq = new Uint8Array(analyser.frequencyBinCount);
   const floatSamples = typeof analyser.getFloatTimeDomainData === "function";
   const waveform = floatSamples ? new Float32Array(analyser.fftSize) : new Uint8Array(analyser.fftSize);
+  const trace = createTrace(player, waveform, floatSamples);
   // A media element applies its volume before the analyser. Keep the default
   // look at 90%, compensate quieter settings by at most 18 dB, and leave
   // both the audible path and true silence untouched.
@@ -26,7 +106,10 @@ export function createSpectrum(player) {
     analyser.minDecibels = minDb - offset;
     analyser.maxDecibels = maxDb - offset;
   };
-  player.audio.addEventListener("volumechange", calibrate);
+  player.audio.addEventListener("volumechange", () => {
+    calibrate();
+    if (!player.audio.muted && player.audio.volume && canVisualize() && !vizRAF && !vizTimer) syncViz();
+  });
   calibrate();
   const binHz = analyser.context.sampleRate / analyser.fftSize;
   // Logarithmic bands separate bass, voices and treble instead of
@@ -75,6 +158,7 @@ export function createSpectrum(player) {
   let particleIndex = 0;
   let lastSpectrumBeat = 0;
   let spectrumGradients = [];
+  let columnGradient = null;
   let floorGradient = null;
   let segmentPattern = null;
   let spectrumFloor = 0, spectrumTravel = 0, spectrumStep = 0, spectrumBarWidth = 0;
@@ -125,7 +209,9 @@ export function createSpectrum(player) {
       for (let column = 0; column < bars.length; column++) {
         columnPositions[column] = column * spectrumStep + (spectrumStep - spectrumBarWidth) / 2;
       }
-      spectrumGradients = columnColors.map(color => {
+      columnGradient = spectrumContext.createLinearGradient(0, 0, spectrumWidth, 0);
+      spectrumGradients = columnColors.map((color, column) => {
+        columnGradient.addColorStop((column + .5) / bars.length, color);
         const gradient = spectrumContext.createLinearGradient(0, spectrumHeight, 0, 0);
         gradient.addColorStop(0, color); gradient.addColorStop(0.72, color); gradient.addColorStop(1, "#ffffff");
         return gradient;
@@ -184,20 +270,25 @@ export function createSpectrum(player) {
         particle.life = 1;
       }
     }
-    // Keep one color per column for the echo, halo and reflection. Segments
-    // and peak caps share paint across all 28 columns and can be filled once.
-    const halo = 0.16 + kick * 0.1;
+    // Draw trails, reflections and halos in two batches. The cached horizontal
+    // gradient retains the column hues without changing paint 84 times.
+    ctx.fillStyle = columnGradient;
+    ctx.globalAlpha = .18;
+    ctx.beginPath();
+    for (let column = 0; column < bars.length; column++) {
+      const band = columnOrder[column], x = columnPositions[column];
+      ctx.rect(x, floor - echoes[band] * travel, barWidth, echoes[band] * travel);
+      ctx.rect(x, floor + 2, barWidth, levels[band] * 4);
+    }
+    ctx.fill();
+    ctx.globalAlpha = .16 + kick * .1;
+    ctx.beginPath();
     for (let column = 0; column < bars.length; column++) {
       const band = columnOrder[column], x = columnPositions[column];
       const top = columnTops[column] = floor - levels[band] * travel;
-      ctx.fillStyle = columnColors[column];
-      ctx.globalAlpha = 0.17;
-      ctx.fillRect(x, floor - echoes[band] * travel, barWidth, echoes[band] * travel);
-      ctx.globalAlpha = halo;
-      ctx.fillRect(x - 1.4, top - 0.5, barWidth + 2.8, floor - top + 1);
-      ctx.globalAlpha = 0.2;
-      ctx.fillRect(x, floor + 2, barWidth, levels[band] * 4);
+      ctx.rect(x - 1.4, top - .5, barWidth + 2.8, floor - top + 1);
     }
+    ctx.fill();
     ctx.globalAlpha = 0.92;
     ctx.beginPath();
     for (let column = 0; column < bars.length; column++) {
@@ -297,6 +388,7 @@ export function createSpectrum(player) {
     bassAverage = 0;
     rmsAverage = 0;
     glowEnergy = 0;
+    trace.reset();
     dock.classList.remove("visual-active");
     if (previousEnergy !== "0") toggleBtn.style.setProperty("--energy", "0");
     if (previousKick !== "0") toggleBtn.style.setProperty("--kick", "0");
@@ -340,8 +432,7 @@ export function createSpectrum(player) {
     vizRAF = 0;
     if (!canVisualize()) { stopViz(); return; }
     lastAnimationFrame = time;
-    draw(time);
-    vizRAF = requestAnimationFrame(visualFrame);
+    if (draw(time) !== false) vizRAF = requestAnimationFrame(visualFrame);
   };
   const watchVisualFrames = () => {
     vizTimer = 0;
@@ -350,7 +441,7 @@ export function createSpectrum(player) {
     const stalled = time - lastAnimationFrame >= 150;
     // Keep the real RAF alive so normal browser scheduling resumes immediately.
     // A visible embedded preview still gets its bounded fallback when needed.
-    if (stalled) draw(time);
+    if (stalled && draw(time) === false) return;
     vizTimer = setTimeout(watchVisualFrames, stalled ? 34 : 150);
   };
   const scheduleViz = () => {
@@ -368,7 +459,9 @@ export function createSpectrum(player) {
     nextFrame = (ts - nextFrame >= frameInterval ? ts : nextFrame) + frameInterval;
     const elapsed = lastFrame ? ts - lastFrame : frameInterval;
     lastFrame = ts;
-    if (floatSamples) analyser.getFloatTimeDomainData(waveform);
+    const muted = player.audio.muted || player.audio.volume === 0;
+    if (muted) waveform.fill(floatSamples ? 0 : 128);
+    else if (floatSamples) analyser.getFloatTimeDomainData(waveform);
     else analyser.getByteTimeDomainData(waveform);
     const dt = Math.min(elapsed, 64);
     const center = floatSamples ? 0 : 128;
@@ -377,10 +470,18 @@ export function createSpectrum(player) {
       const sample = waveform[i] - center;
       squareSum += sample * sample;
     }
-    // Once trails, particles and peak holds have settled, digital silence
-    // requires just a time-domain check. Resume on the very first new sample.
+    // Let the last peaks settle. Explicit mute can sleep until volumechange,
+    // while a quiet passage still needs occasional input samples.
     quietMs = squareSum ? 0 : quietMs + dt;
-    if (quietMs > 1000 && (canvasUnavailable || !spectrumDirty)) return;
+    if (quietMs > 1000 && (canvasUnavailable || !spectrumDirty)) {
+      if (muted) {
+        haltSampling();
+        eqEl.dataset.state = "silent";
+        return false;
+      }
+      nextFrame = ts + 50;
+      return;
+    }
     analyser.getByteFrequencyData(freq);
     let arrival = 1;
     if (arrivalElapsed < ARRIVAL_MS) {
@@ -439,6 +540,7 @@ export function createSpectrum(player) {
       if (pulse !== previousKick) { toggleBtn.style.setProperty("--kick", pulse); previousKick = pulse; }
     }
     renderSpectrum(dt);
+    trace.draw(ts, rms, displayGain, kick);
   };
 
   const syncViz = () => {

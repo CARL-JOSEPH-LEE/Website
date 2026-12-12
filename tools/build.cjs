@@ -49,6 +49,23 @@ function trackFiles(html) {
   return tracks;
 }
 
+// Embed single-use, small WebP icons in document order. A fixed byte cap
+// keeps the HTML small even if a future update adds dozens of links.
+function inlineIcons(html, css, assets) {
+  const icons = [];
+  let bytes = 0;
+  for (const [, name] of html.matchAll(/<img\b[^>]*?\ssrc="(assets\/[a-z0-9-]+\.webp)"/gi)) {
+    const data = assets.get(name);
+    if (!data || data.length > 1024 || bytes + data.length > 3 * 1024) continue;
+    if (css.includes(name) || html.indexOf(name) !== html.lastIndexOf(name)) continue;
+    html = html.replace(`src="${name}"`, `src="data:image/webp;base64,${data.toString('base64')}"`);
+    assets.delete(name);
+    bytes += data.length;
+    icons.push(name);
+  }
+  return { html, icons };
+}
+
 function validateReferences(html, css, files) {
   const published = new Set(files);
   const origin = 'https://8sora8.com';
@@ -167,8 +184,11 @@ async function build(outDir = path.join(project, 'dist')) {
     } finally { await fs.rm(temporary, { force: true }); }
   };
   const write = (name, data, modified) => publish(name, temporary => fs.writeFile(temporary, data, { flag: 'wx' }), modified);
-  for (const name of assets.map(name => `assets/${name}`)) {
-    const data = await fs.readFile(path.join(project, name));
+  const images = new Map(await Promise.all(assets.map(async name =>
+    [`assets/${name}`, await fs.readFile(path.join(project, 'assets', name))])));
+  const embedded = inlineIcons(html, styles, images);
+  html = embedded.html;
+  for (const [name, data] of images) {
     const hashed = fingerprint(name, data);
     names.set(name, hashed);
     await write(hashed, data);
@@ -234,7 +254,17 @@ async function build(outDir = path.join(project, 'dist')) {
   await write('index.html', html, stamp);
   await write('index.html.br', pageRepresentations.br, stamp);
   await write('index.html.gz', pageRepresentations.gz, stamp);
-  const result = { files: [...files].sort(), text: { rawBytes, brotliBytes, gzipBytes },
+  // Comparable full-page cold transfer for a WebP-capable browser. The PNG
+  // fallback, social card, on-demand spectrum and songs are separate paths.
+  const pageImages = [...images].filter(([name]) => name.endsWith('.webp'));
+  const pageText = ['index', 'styles', 'app'];
+  const page = {
+    requests: pageImages.length + pageText.length,
+    brotliBytes: pageText.reduce((sum, key) => sum + transfers[key].brotliBytes, 0) +
+      pageImages.reduce((sum, [, data]) => sum + data.length, 0),
+    embeddedIcons: embedded.icons,
+  };
+  const result = { files: [...files].sort(), text: { rawBytes, brotliBytes, gzipBytes }, page,
     transfers: Object.fromEntries(Object.entries(transfers).sort(([a], [b]) => a.localeCompare(b))) };
   if (Array.isArray(oldManifest?.files)) await pruneOldAssets(outDir, oldManifest.files, result.files);
   await publish('build-manifest.json', temporary => fs.writeFile(temporary, JSON.stringify(result, null, 2) + '\n', { flag: 'wx' }));
@@ -246,6 +276,6 @@ if (require.main === module) {
   const source = path.join(project, 'index.html');
   const task = process.argv.includes('--sync-csp')
     ? fs.readFile(source, 'utf8').then(html => fs.writeFile(source, refreshInlineHashes(html)))
-    : build().then(result => console.log(JSON.stringify(result.text)));
+    : build().then(({ text, page }) => console.log(JSON.stringify({ text, page })));
   task.catch(error => { console.error(error); process.exitCode = 1; });
 }

@@ -190,7 +190,15 @@ withTestSite(async ({ origin }) => {
       assert.equal(after.timers.fallback, before.timers.fallback, 'normal RAF should not need fallback draws');
       console.log(`Spectrum cadence: ${updates} updates in 1.1 seconds`);
       assert.equal(await page.locator('html').getAttribute('style'), null);
-      assert.notEqual(await page.locator('#progress').evaluate(el => el.style.transform), 'scaleX(0)');
+      assert(await page.locator('.bar').evaluate(el => Number(el.style.getPropertyValue('--played')) > 0));
+      await page.locator('.audioTrace').waitFor({ state: 'visible' });
+      const rail = await page.locator('#seekTrack').boundingBox();
+      const start = await page.locator('audio').evaluate(a => a.currentTime);
+      await page.mouse.move(rail.x + rail.width / 2, rail.y + rail.height / 2);
+      await page.locator('.seekPreview').waitFor({ state: 'visible' });
+      assert.match(await page.locator('.seekPreview').textContent(), /^\d+:\d{2}$/);
+      assert(await page.locator('audio').evaluate((a, t) => a.currentTime - t < 3, start));
+      await page.mouse.move(0, 0);
       await page.evaluate(() => { document.querySelector('audio').currentTime = 30; });
       await page.waitForFunction(() => document.querySelector('#eq').classList.contains('is-canvas'));
       const initialImage = await page.locator('.eqCanvas').evaluate(el => el.toDataURL());
@@ -261,16 +269,22 @@ withTestSite(async ({ origin }) => {
       assert.equal(await page.locator('#musicToggle').getAttribute('aria-pressed'), 'true');
       await buttonClick('#musicToggle');
     });
-    await check('Random actions never repeat the immediately preceding result', async () => {
-      for (const [button, result] of [['#ideaBtn', '#ideaTitle'], ['#funQBtn', '#funTitle'], ['#funCBtn', '#funTitle']]) {
+    await check('Every result appears once per round with no repeats across rounds', async () => {
+      await page.reload({ waitUntil: 'domcontentloaded' });
+      for (const [button, result, count] of [['#ideaBtn', '#ideaTitle', 7], ['#funQBtn', '#funTitle', 8], ['#funCBtn', '#funTitle', 8]]) {
         let previous = '';
-        for (let i = 0; i < 20; i++) {
-          await buttonClick(button);
-          const current = await page.locator(result).textContent();
-          assert(current && current !== previous);
-          previous = current;
+        for (let round = 0; round < 2; round++) {
+          const drawn = new Set();
+          for (let i = 0; i < count; i++) {
+            await buttonClick(button);
+            const current = await page.locator(result).textContent();
+            assert(current && current !== previous && !drawn.has(current));
+            drawn.add(current);
+            previous = current;
+          }
         }
       }
+      await page.waitForFunction(() => !document.querySelector('.glint, .paletteFade'));
     });
     await check('Reduced motion preserves requested falling hearts and spectrum, without dock tilt', async () => {
       await buttonClick('#musicToggle');
@@ -430,7 +444,7 @@ withTestSite(async ({ origin }) => {
       assert.equal(await p.locator('#trackName').textContent(), "ENDLESS DREAM (エンドレス　ドリーマー)");
       await touch.close();
     });
-    await check('Volume, mute and decoration preferences persist without interrupting music or the spectrum', async () => {
+    await check('Mute lets the visualizer sleep and resume without interrupting the playback clock', async () => {
       const preferences = await newContext({ reducedMotion: 'reduce' });
       await preferences.addInitScript(instrument);
       const p = await preferences.newPage();
@@ -446,8 +460,13 @@ withTestSite(async ({ origin }) => {
       assert.equal(await p.locator('audio').evaluate(audio => audio.muted), true);
       await p.locator('#effectsToggle').uncheck();
       assert.equal(await p.locator('html').getAttribute('data-effects'), 'off');
+      await p.waitForFunction(() => document.querySelector('#eq').dataset.state === 'silent');
       const before = await p.evaluate(() => ({ time: document.querySelector('audio').currentTime, reads: window.__analysisReads }));
-      await p.waitForFunction(previous => !document.querySelector('audio').paused && document.querySelector('audio').currentTime > previous.time && window.__analysisReads > previous.reads, before);
+      await p.waitForFunction(time => document.querySelector('audio').currentTime > time + .2, before.time);
+      assert.deepEqual(await p.evaluate(() => [window.__analysisReads, window.__activeFrames.size, window.__activeVisualTimers.size]), [before.reads, 0, 0]);
+      await p.locator('#muteMusic').click();
+      await p.waitForFunction(reads => window.__analysisReads > reads && document.querySelector('#eq').dataset.state === 'active', before.reads);
+      await p.locator('#muteMusic').click();
       assert(await p.locator('.heartsLayer').evaluate(layer => getComputedStyle(layer).display === 'none' || [...layer.children].every(heart => getComputedStyle(heart).animationPlayState === 'paused')));
       assert.deepEqual(await p.evaluate(() => [localStorage.getItem('musicVolume'), localStorage.getItem('musicMuted'), localStorage.getItem('effects')]), ['0.37', 'true', 'off']);
       await p.reload({ waitUntil: 'networkidle' });
@@ -611,6 +630,10 @@ withTestSite(async ({ origin }) => {
         assert(await p.locator('.playlistTrack').evaluateAll(buttons => buttons.every(button =>
           button.scrollWidth <= button.clientWidth && button.scrollHeight <= button.clientHeight && !/第\s*\d+\s*首/.test(button.textContent))));
         assert(await p.locator('#playlistDialog').evaluate(dialog => dialog.scrollWidth <= dialog.clientWidth));
+        if (width === 844) {
+          assert(await p.locator('#playlistDialog').evaluate(dialog => dialog.scrollHeight <= dialog.clientHeight + 1));
+          assert(await p.locator('.playlistList').evaluate(list => list.scrollHeight > list.clientHeight));
+        }
         await p.keyboard.press('Escape');
         await p.locator('#funCBtn').click();
         assert.equal(await p.evaluate(() => document.documentElement.scrollWidth), width);

@@ -11,14 +11,20 @@
     // Older Safari/WebViews expose MediaQueryList.addListener instead.
     else if (type === "change" && typeof el.addListener === "function") el.addListener(fn);
   };
-  const lastPicks = new WeakMap();
-  const pick = (arr) => {
-    if (arr.length < 2) return arr[0];
-    const previous = lastPicks.get(arr);
-    let index = Math.floor(Math.random() * (arr.length - (previous === undefined ? 0 : 1)));
-    if (previous !== undefined && index >= previous) index++;
-    lastPicks.set(arr, index);
-    return arr[index];
+  // Draw a complete shuffled round per button. The boundary between rounds
+  // also avoids repeating the user's most recent result.
+  const drawFrom = items => {
+    let remaining = items.length;
+    return () => {
+      // The last draw of a round lives at index zero after the swap below.
+      const skip = !remaining && items.length > 1 ? 1 : 0;
+      if (!remaining) remaining = items.length;
+      const index = skip + Math.floor(Math.random() * (remaining - skip));
+      const item = items[index];
+      items[index] = items[--remaining];
+      items[remaining] = item;
+      return item;
+    };
   };
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const rand = (a, b) => a + Math.random() * (b - a);
@@ -41,7 +47,7 @@
   };
 
   // ---------- interaction data ----------
-  const IDEAS = [
+  const drawIdea = drawFrom([
     { t: "夜市散步", s: "边走边聊，走累了就坐下来听歌。" },
     { t: "咖啡馆坐一会儿", s: "你点你喜欢的，我负责认真听你说话。" },
     { t: "书店 + 随手挑一本书", s: "翻到喜欢的句子就念给对方听。" },
@@ -49,17 +55,17 @@
     { t: "小众展览 / 博物馆", s: "看不懂也没关系，吐槽也很可爱。" },
     { t: "一局围棋", s: "输了的请一杯奶茶。赢了的也请😄" },
     { t: "听歌交换：你一首我一首", s: "欣赏彼此欣赏的曲子。" },
-  ];
+  ]);
 
-  const OPENERS = [
+  const drawOpener = drawFrom([
     "我有个小问题：你更喜欢海边、书店还是夜市？",
     "周末想不想一起走走？我带路，你带心情。",
     "我想收一首你的私藏歌：你愿意分享吗？",
     "你今天心情是什么颜色？我想听你讲。",
     "如果我们去喝咖啡，你会点甜的还是苦的？",
-  ];
+  ]);
 
-  const FUN_Q = [
+  const drawQuestion = drawFrom([
     { t: "如果我们现在就在同一座城市…", s: "你会选：咖啡 / 散步 / 书店？" },
     { t: "你最吃哪种“被喜欢”的方式？", s: "被夸 / 被记住细节 / 被照顾情绪？" },
     { t: "我想偷一个你的“幸福小习惯”", s: "比如：睡前歌单、散步路线、最爱的甜点？" },
@@ -68,9 +74,9 @@
     { t: "你更喜欢怎样的聊天方式？", s: "深度谈心 / 轻松闲聊 / 亦或是互相调侃？" },
     { t: "如果可以拥有一种超能力", s: "你希望是隐身 / 瞬间移动 / 还是读懂别人心思？" },
     { t: "你最难忘的一首歌是哪首？", s: "它背后有什么特别的故事吗？" },
-  ];
+  ]);
 
-  const FUN_C = [
+  const drawChallenge = drawFrom([
     { t: "心动挑战：用一句话夸TA", s: "要求：不夸外貌，夸“气质/性格/细节”。" },
     { t: "心动挑战：发给TA一首歌", s: "备注一句：‘这首歌让我想到你某个瞬间。’" },
     { t: "心动挑战：问TA一个选择题", s: "‘奶茶 or 咖啡？夜景 or 书店？’" },
@@ -79,7 +85,7 @@
     { t: "心动挑战：发送一张照片", s: "‘这张照片让我想起了你。’" },
     { t: "心动挑战：一起听一首歌", s: "‘我们现在同时听这首歌，感受同步的心跳。’" },
     { t: "心动挑战：写一封简短信件", s: "‘不需要很长，只需要真诚。’" },
-  ];
+  ]);
 
   // ---------- mood ----------
   const moodMsg = {
@@ -93,6 +99,8 @@
   const moodButtons = $$("[data-mood-btn]");
   const setMood = (value, announce = true) => {
     const m = Object.prototype.hasOwnProperty.call(moodMsg, value) ? value : "sweet";
+    const previous = document.documentElement.dataset.mood;
+    if (announce && m !== previous) fadePalette(previous);
     document.documentElement.dataset.mood = m;
     document.body.dataset.mood = m;
     if (themeColorMeta) themeColorMeta.setAttribute("content", moodThemeColors[m]);
@@ -158,14 +166,88 @@
     || (navigator.deviceMemory > 0 && navigator.deviceMemory <= 4));
   let effectsEnabled = document.documentElement.dataset.effects !== "off";
 
+  // Allow only one short animation per target. Nothing is scheduled at rest.
+  const motions = new Map();
+  let pageActive = !document.hidden;
+  const canAnimate = () => effectsEnabled && pageActive && !motionQuery.matches && typeof Element.prototype.animate === "function";
+  const animate = (element, frames, duration, temporary = false) => {
+    if (!element || !canAnimate()) return;
+    const previous = motions.get(element);
+    if (previous) previous.cancel();
+    const animation = element.animate(frames, { duration, easing: "cubic-bezier(.22,.7,.25,1)" });
+    motions.set(element, animation);
+    animation.onfinish = animation.oncancel = () => {
+      if (motions.get(element) !== animation) return;
+      motions.delete(element);
+      if (temporary) element.remove();
+    };
+  };
+  const cancelMotion = () => { for (const animation of motions.values()) animation.cancel(); };
+  on(motionQuery, "change", cancelMotion);
+
+  // A single lifecycle signal covers both ordinary tab switches and the
+  // back/forward cache. Duplicate events must not restart the visualizer.
+  const syncActivity = event => {
+    const active = event.type !== "pagehide" && !document.hidden;
+    if (pageActive === active) return;
+    pageActive = active;
+    if (!active) cancelMotion();
+    document.dispatchEvent(new Event("activitychange"));
+  };
+  on(document, "visibilitychange", syncActivity);
+  on(window, "pagehide", syncActivity);
+  on(window, "pageshow", syncActivity);
+
+  // Reuse the existing static background. Only its opacity changes during
+  // the transition, and a second click reuses the same temporary surface.
+  const fadePalette = previous => {
+    if (!canAnimate()) return;
+    animate($(".avatarRing"), [
+      { transform: "rotate(-150deg)" },
+      { transform: "rotate(-55deg) scale(1.15)", offset: 0.38 },
+      { transform: "none" },
+    ], 620);
+    if (constrainedDevice) return;
+    const fade = $(".paletteFade") || document.createElement("div");
+    fade.className = "paletteFade";
+    fade.dataset.mood = previous;
+    fade.setAttribute("aria-hidden", "true");
+    if (!fade.isConnected) document.body.appendChild(fade);
+    animate(fade, [{ opacity: 1 }, { opacity: 0 }], 490, true);
+  };
+
+  const revealText = element => animate(element, [
+    { opacity: 0.65, transform: "translateY(3px)" },
+    { opacity: 1, transform: "none" },
+  ], 230);
+
+  const showResult = box => {
+    revealText($(".left", box));
+    if (canAnimate()) {
+      // A single small constellation rises from the result's top border.
+      // Repeated draws restart it instead of accumulating particles.
+      const glint = $(".glint", box) || document.createElement("span");
+      glint.className = "glint";
+      glint.setAttribute("aria-hidden", "true");
+      if (!glint.isConnected) box.appendChild(glint);
+      animate(glint, [
+        { opacity: 0, transform: "translateY(5px) scale(.45)" },
+        { opacity: 1, transform: "translateY(-2px) scale(1)", offset: .32 },
+        { opacity: 0, transform: "translateY(-13px) scale(.75)" },
+      ], 800, true);
+    }
+    box.scrollIntoView({ block: "nearest", behavior: canAnimate() ? "smooth" : "auto" });
+  };
+
   const setupEffects = () => {
     const toggle = $("#effectsToggle");
     const hint = $(".effectsSetting small");
     const apply = (enabled, announce = false) => {
       effectsEnabled = enabled;
+      if (!enabled) cancelMotion();
       document.documentElement.dataset.effects = enabled ? "on" : "off";
       if (toggle) toggle.checked = enabled;
-      if (hint) hint.textContent = enabled ? "爱心、光环与轻微倾斜" : "已关闭装饰，音乐频谱保留";
+      if (hint) hint.textContent = enabled ? "爱心、光环、星芒与波形" : "已关闭装饰，音乐频谱保留";
       if (announce) {
         storage.setItem("effects", enabled ? "on" : "off");
         document.dispatchEvent(new Event("effectschange"));
@@ -181,8 +263,6 @@
     layer.setAttribute("aria-hidden", "true");
     document.body.appendChild(layer);
     let resizeTimer = 0;
-    let pageActive = !document.hidden;
-
     const sync = () => {
       layer.classList.toggle("is-paused", !pageActive || !effectsEnabled);
       if (!effectsEnabled) {
@@ -220,13 +300,10 @@
       clearTimeout(resizeTimer);
       resizeTimer = setTimeout(sync, 160);
     }, { passive: true });
-    on(document, "visibilitychange", () => { pageActive = !document.hidden; sync(); });
-    on(window, "pagehide", () => {
-      pageActive = false;
+    on(document, "activitychange", () => {
       clearTimeout(resizeTimer);
       sync();
     });
-    on(window, "pageshow", () => { pageActive = !document.hidden; sync(); });
     on(finePointerQuery, "change", sync);
     on(motionQuery, "change", sync);
     on(document, "effectschange", sync);
@@ -350,8 +427,7 @@
       persistVolume();
     });
     on(bgMusic, "volumechange", () => { syncVolume(); queueVolumeSave(); });
-    on(window, "pagehide", persistVolume);
-    on(document, "visibilitychange", () => { if (document.hidden) persistVolume(); });
+    on(document, "activitychange", () => { if (!pageActive) persistVolume(); });
     syncVolume();
   };
 
@@ -527,518 +603,411 @@
     return { open: openPlaylist, sync: syncPlaylistSelection };
   };
 
-  // ---------- music: lazy audio, one bounded visual loop, cancellable playback ----------
-  const createMusic = () => {
-    const bgMusic = $("#bgMusic");
-    const toggleBtn = $("#musicToggle");
-    const nextBtn = $("#nextTrack");
-    const trackName = $("#trackName");
-    const caption = $(".trackCaption");
-    const titleLine = $(".trackTitle");
-    const editionLine = $(".trackEdition");
-    const hint = $("#musicHint");
-    const progress = $("#progress");
-    const seekTrack = $("#seekTrack");
+  // Pointer movement is scoped to the player. Never change its hit area
+  // while the listener is picking a time on the seek rail.
+  const setupTilt = dock => {
+    if (constrainedDevice) return;
+    let frame = 0, bounds, x, y;
+    const reset = () => {
+      if (frame) cancelAnimationFrame(frame);
+      frame = 0;
+      bounds = null;
+      if (dock.style.transform) dock.style.transform = "";
+    };
+    const draw = () => {
+      frame = 0;
+      const yaw = clamp((x - bounds.left) / bounds.width - .5, -.5, .5) * 12;
+      const pitch = clamp((y - bounds.top) / bounds.height - .5, -.5, .5) * -10;
+      const transform = `translateX(-50%) perspective(900px) rotateX(${pitch.toFixed(2)}deg) rotateY(${yaw.toFixed(2)}deg)`;
+      if (dock.style.transform !== transform) dock.style.transform = transform;
+    };
+    on(dock, "pointermove", event => {
+      if (!pageActive || !effectsEnabled || !finePointerQuery.matches || motionQuery.matches ||
+          event.pointerType === "touch" || event.target.id === "seekTrack" || dock.classList.contains("scrubbing")) {
+        if (bounds) reset();
+        return;
+      }
+      if (!bounds) bounds = dock.getBoundingClientRect();
+      x = event.clientX; y = event.clientY;
+      if (!frame) frame = requestAnimationFrame(draw);
+    }, { passive: true });
+    for (const type of ["pointerleave", "pointercancel", "input"]) on(dock, type, reset);
+    for (const type of ["activitychange", "effectschange"]) on(document, type, reset);
+    on(window, "blur", reset);
+    on(window, "resize", reset, { passive: true });
+    on(finePointerQuery, "change", reset);
+    on(motionQuery, "change", reset);
+  };
+
+  // Keep the committed playback position separate from the thumb and hover
+  // preview. Previewing a time must not seek, prefetch, or change playback.
+  const createTimeline = (audio, dock, mediaSession, hasSource) => {
+    const rail = $(".bar", dock);
+    const input = $("#seekTrack");
+    const preview = $(".seekPreview", rail);
     const trackTime = $("#trackTime");
     const dockTime = $("#dockTime");
-    const dock = $("#musicDock");
-    const eqEl = $("#eq");
-    if (!bgMusic || !toggleBtn || !dock) return;
+    const maximum = Number(input.max);
+    let scrubbing = false, cancelTimer = 0, lastMediaPosition = 0;
+    let previousRatio, previousTime, previousDuration, durationText;
+    let railWidth = 0;
 
-    const TRACKS = $$("#musicLibrary a").map(link => ({
+    const durationOfTrack = () => hasSource() && !audio.error && Number.isFinite(audio.duration) && audio.duration > 0 ? audio.duration : 0;
+    const formatTime = seconds => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+    const paint = (position, duration) => {
+      const ratio = duration ? position / duration : 0;
+      const value = ratio.toFixed(5);
+      if (previousRatio !== value) {
+        rail.style.setProperty("--played", value);
+        const step = Math.round(ratio * maximum);
+        if (!scrubbing && input.valueAsNumber !== step) input.value = String(step);
+        previousRatio = value;
+      }
+      const seconds = Math.floor(position);
+      if (previousTime === seconds && previousDuration === duration) return;
+      if (previousDuration !== duration) {
+        durationText = duration ? formatTime(Math.floor(duration)) : "--:--";
+        input.disabled = !duration;
+        previousDuration = duration;
+      }
+      const text = `${formatTime(seconds)} / ${durationText}`;
+      trackTime.textContent = text;
+      dockTime.textContent = duration ? text : "";
+      input.setAttribute("aria-valuetext", duration ? text : "播放音乐后可调整进度");
+      previousTime = seconds;
+    };
+    const hidePreview = () => {
+      railWidth = 0;
+      if (!preview.hidden) preview.hidden = true;
+    };
+    const endScrub = () => {
+      clearTimeout(cancelTimer);
+      cancelTimer = 0;
+      if (!scrubbing) return;
+      scrubbing = false;
+      dock.classList.remove("scrubbing");
+      // A cancelled native drag may reset the HTML input independently.
+      previousRatio = undefined;
+    };
+    const sync = (force = true) => {
+      const duration = durationOfTrack();
+      if (!duration) { endScrub(); hidePreview(); }
+      const position = duration ? clamp(audio.currentTime, 0, duration) : 0;
+      if (pageActive && !scrubbing) paint(position, duration);
+      if (!mediaSession || typeof mediaSession.setPositionState !== "function") return;
+      const now = performance.now();
+      if (!force && now - lastMediaPosition < 1000) return;
+      lastMediaPosition = now;
+      try {
+        if (duration && audio.playbackRate > 0) {
+          mediaSession.setPositionState({ duration, playbackRate: audio.playbackRate, position });
+        } else mediaSession.setPositionState();
+      } catch {}
+    };
+    const seekTo = position => {
+      const duration = durationOfTrack();
+      if (!duration || !Number.isFinite(position)) return;
+      try { audio.currentTime = clamp(position, 0, duration); } catch { return; }
+      sync();
+    };
+    const cancel = () => { endScrub(); hidePreview(); sync(); };
+    on(input, "input", () => {
+      const duration = durationOfTrack();
+      if (!duration) return;
+      if (!scrubbing) {
+        hidePreview();
+        scrubbing = true;
+        dock.classList.add("scrubbing");
+      }
+      paint(input.valueAsNumber / maximum * duration, duration);
+    });
+    on(input, "change", () => {
+      endScrub();
+      seekTo(input.valueAsNumber / maximum * durationOfTrack());
+    });
+    // Native inputs need not emit 'change' if the thumb returns to its origin.
+    on(input, "pointerup", () => { if (scrubbing) cancelTimer = setTimeout(cancel, 0); });
+    on(input, "pointercancel", cancel);
+    on(input, "blur", cancel);
+    on(input, "pointermove", event => {
+      if (event.pointerType === "touch" || !finePointerQuery.matches || scrubbing || event.buttons) return;
+      const duration = durationOfTrack();
+      if (!duration) return;
+      if (!railWidth) railWidth = input.clientWidth;
+      if (!railWidth) return;
+      const x = clamp(Math.round(event.offsetX), 0, railWidth);
+      const time = formatTime(Math.floor(duration * x / railWidth));
+      if (preview.textContent !== time) preview.textContent = time;
+      preview.style.transform = `translateX(${clamp(x - 23, 0, railWidth - 46)}px)`;
+      if (preview.hidden) preview.hidden = false;
+    }, { passive: true });
+    for (const type of ["pointerleave", "pointerdown"]) on(input, type, hidePreview);
+    on(window, "resize", hidePreview, { passive: true });
+    on(window, "blur", hidePreview);
+    on(document, "activitychange", cancel);
+    on(audio, "timeupdate", () => sync(false));
+    for (const type of ["loadedmetadata", "durationchange", "seeked", "emptied", "ratechange"]) on(audio, type, sync);
+    return { sync, cancel, seekTo };
+  };
+
+  // Keep Web Audio optional. Nothing is constructed or downloaded until
+  // a play gesture, and failure of the analyser never rejects native play().
+  const createVisualizer = player => {
+    const audio = player.audio;
+    const requested = player.requested;
+    const eqEl = $("#eq");
+    const Context = window.AudioContext || window.webkitAudioContext;
+    let disabled = !Context || !eqEl || location.protocol === "file:";
+    let context, source, analyser, spectrum;
+    let pending = 0, retries = 0, loading = false, attempted = false;
+
+    const ready = () => pageActive && player.isPlaying() && !audio.paused && !audio.ended && !audio.seeking &&
+      !!analyser && context.state === "running";
+    const stop = (reset = false) => { if (spectrum) spectrum.stop(reset); };
+    const sync = () => {
+      if (!ready()) { stop(); return; }
+      if (spectrum) { spectrum.start(); return; }
+      if (loading || attempted || audio.muted || !audio.volume) return;
+      attempted = loading = true;
+      const url = retries ? spectrumURL + "?retry=" + retries : spectrumURL;
+      import(url).then(module => {
+        spectrum = module.createSpectrum({
+          analyser, audio, eqEl, dock: player.dock, toggleBtn: player.toggleBtn, motionQuery, finePointerQuery, constrainedDevice,
+          effectsEnabled: () => effectsEnabled, canVisualize: ready,
+          isPageActive: () => pageActive, wantsPlayback: requested,
+        });
+        if (ready()) spectrum.start();
+      }).catch(() => {
+        // A transient network failure can be retried on the next play.
+        retries++;
+      }).finally(() => { loading = false; });
+    };
+    const disable = () => {
+      disabled = true;
+      analyser = null;
+      const old = context;
+      context = null;
+      if (old) void old.close().catch(() => {});
+    };
+    const connect = () => {
+      // Routing is permanent once the source is created. Wait for "running"
+      // and keep the audible path independent from the analysis branch.
+      if (source || !requested()) return;
+      try {
+        analyser = context.createAnalyser();
+        analyser.fftSize = 2048;
+        analyser.minDecibels = -90;
+        analyser.maxDecibels = -15;
+        analyser.smoothingTimeConstant = .15;
+        source = context.createMediaElementSource(audio);
+        source.connect(context.destination);
+        source.connect(analyser);
+      } catch {
+        analyser = null;
+        if (!source) disable();
+      }
+    };
+    const stateChanged = () => {
+      if (!context) return;
+      if (context.state === "running") { connect(); sync(); return; }
+      stop();
+      if (source && requested() && !audio.paused && (context.state === "interrupted" || !pending)) player.interrupt();
+    };
+    const resume = async () => {
+      const current = context;
+      pending++;
+      try {
+        // Queue resume even when an earlier suspend is still in flight.
+        await current.resume();
+      } catch {
+        if (context === current && !source) disable();
+      } finally {
+        pending--;
+        if (context === current) stateChanged();
+      }
+    };
+    const prepare = () => {
+      if (disabled) return;
+      attempted = false;
+      if (!context) {
+        try {
+          context = new Context();
+          on(context, "statechange", stateChanged);
+        } catch { disable(); return; }
+      }
+      void resume();
+    };
+    const pause = reset => {
+      stop(reset);
+      if (context) void context.suspend().catch(() => {});
+    };
+    const changeTrack = () => { if (spectrum) spectrum.changeTrack(); };
+    const refresh = () => { stop(); if (ready()) sync(); };
+    on(audio, "play", () => {
+      if (!audio.paused && context && context.state !== "running" && !pending) void resume();
+    });
+    on(audio, "volumechange", () => { if (!spectrum && !audio.muted && audio.volume) sync(); });
+    on(audio, "seeking", () => stop());
+    on(audio, "seeked", sync);
+    on(motionQuery, "change", refresh);
+    on(document, "effectschange", refresh);
+    on(document, "activitychange", sync);
+    return { prepare, sync, pause, changeTrack };
+  };
+
+  // One status drives on-screen wording, controls and the system player.
+  // A pending play() may only settle the request that originally issued it.
+  const createMusic = () => {
+    const audio = $("#bgMusic"), dock = $("#musicDock");
+    const toggleBtn = $("#musicToggle"), trackName = $("#trackName");
+    const caption = $(".trackCaption"), title = $(".trackTitle"), edition = $(".trackEdition");
+    const hint = $("#musicHint");
+    const tracks = $$("#musicLibrary a").map(link => ({
       title: link.textContent, artist: link.dataset.artist, src: link.getAttribute("href"),
     }));
-    const TOTAL_TRACKS = TRACKS.length;
-    if (!TOTAL_TRACKS) return;
-    $("#trackCount").textContent = `${TOTAL_TRACKS} 首私藏，`;
-    const savedIndex = Number(storage.getItem("trackIndex"));
-    let idx = Number.isInteger(savedIndex) && savedIndex >= 1 && savedIndex <= TOTAL_TRACKS ? savedIndex : 1;
-    let sourceIndex = 0;
-    let operation = 0;
-    let wantsPlayback = false;
-    let failed = false;
-    let interrupted = false;
-    let playing = false;
-    let pageActive = !document.hidden;
-    let scrubbing = false;
-    const mediaSession = "mediaSession" in navigator ? navigator.mediaSession : null;
+    if (!audio || !dock || !toggleBtn || !trackName || !tracks.length) return;
 
-    // No src, metadata request, AudioContext or decoding until the user plays.
-    bgMusic.preload = "none";
-    setupVolume(bgMusic);
-    let playlist;
-
-    const setHint = text => { if (hint && hint.textContent !== text) hint.textContent = text; };
-    let previousPlaybackState;
-    const setPlayingUI = active => {
-      const state = active ? "playing" : (sourceIndex ? "paused" : "none");
-      if (previousPlaybackState === state) return;
-      previousPlaybackState = state;
+    $("#trackCount").textContent = `${tracks.length} 首私藏，`;
+    const saved = Number(storage.getItem("trackIndex"));
+    let index = Number.isInteger(saved) && saved >= 1 && saved <= tracks.length ? saved : 1;
+    let sourceIndex = 0, request = 0, status, playlist;
+    const media = navigator.mediaSession;
+    const messages = {
+      idle: "点 ▶ 开始", loading: "加载中…", playing: "正在播放", buffering: "缓冲中…",
+      paused: "已暂停", interrupted: "已中断，点 ▶ 继续", failed: "暂时无法播放，请重试",
+    };
+    const requested = () => status === "playing" || status === "loading" || status === "buffering";
+    const setStatus = next => {
+      if (next === status) return;
+      const wasActive = requested();
+      status = next;
+      hint.textContent = `音乐：${messages[status]}`;
+      const active = requested();
+      if (wasActive && active) return;
       document.body.classList.toggle("is-playing", active);
       dock.classList.toggle("playing", active);
       toggleBtn.title = active ? "暂停音乐" : "播放音乐";
       toggleBtn.setAttribute("aria-label", toggleBtn.title);
       toggleBtn.setAttribute("aria-pressed", String(active));
-      if (mediaSession) {
-        try { mediaSession.playbackState = state; } catch {}
+      if (media) {
+        try { media.playbackState = active ? "playing" : sourceIndex ? "paused" : "none"; } catch {}
       }
     };
 
-    let audioCtx = null;
-    let analyser = null;
-    let srcNode = null;
-    let analyserUnavailable = false;
-    let pendingResumes = 0;
-    const resumeAudio = async () => {
-      if (!audioCtx) return;
-      const ctx = audioCtx;
-      pendingResumes++;
-      try {
-        // Always queue resume: an earlier suspend may still be in flight.
-        await ctx.resume();
-      } catch {
-        // A browser can permit HTML audio but refuse Web Audio. Before the
-        // source is routed, this leaves native playback completely intact.
-        if (ctx === audioCtx && !srcNode) disableAnalyser();
-      } finally {
-        pendingResumes--;
-        if (ctx === audioCtx) syncAudioState();
-      }
-    };
-    const disableAnalyser = () => {
-      analyserUnavailable = true;
-      analyser = null;
-      const ctx = audioCtx;
-      audioCtx = null;
-      if (ctx) void ctx.close().catch(() => {});
-    };
-    const setupAnalyser = () => {
-      const Ctx = window.AudioContext || window.webkitAudioContext;
-      // file:// media can play natively but becomes silent when routed through
-      // MediaElementAudioSource (opaque-origin CORS). HTTP previews get real EQ.
-      if (!Ctx || window.location.protocol === "file:" || analyserUnavailable) return;
-      if (!audioCtx) {
-        try {
-          audioCtx = new Ctx();
-          on(audioCtx, "statechange", syncAudioState);
-        } catch {
-          disableAnalyser();
-          return;
-        }
-      }
-      void resumeAudio();
-    };
-    // Creating a media source redirects sound permanently. Only do that after
-    // the context is running, with a direct route independent of the analyser.
-    const connectAnalyser = () => {
-      if (srcNode || !wantsPlayback) return;
-      try {
-        analyser = audioCtx.createAnalyser();
-        analyser.fftSize = 2048;
-        analyser.minDecibels = -90;
-        analyser.maxDecibels = -15;
-        analyser.smoothingTimeConstant = 0.15;
-        srcNode = audioCtx.createMediaElementSource(bgMusic);
-        srcNode.connect(audioCtx.destination);
-        srcNode.connect(analyser);
-      } catch {
-        analyser = null;
-        if (!srcNode) disableAnalyser();
-      }
-    };
-
-    let previousProgress = "";
-    let previousSeekValue = "";
-    let previousSeekDisabled = null;
-    let previousTimeText = "";
-    let previousSeekText = "";
-    let tiltX = 0;
-    let tiltY = 0;
-    let previousDockTransform = "";
-
-    const renderDockTransform = () => {
-      const transform = tiltX || tiltY
-        ? `translateX(-50%) perspective(900px) rotateX(${tiltX.toFixed(2)}deg) rotateY(${tiltY.toFixed(2)}deg)`
-        : "";
-      if (transform === previousDockTransform) return;
-      // Only a pointer gesture moves this large layer. Beat motion stays local
-      // to the play button and spectrum instead of rescaling the whole dock.
-      dock.style.transform = transform;
-      previousDockTransform = transform;
-    };
-
-    const currentDuration = () => sourceIndex === idx && !bgMusic.error && Number.isFinite(bgMusic.duration) && bgMusic.duration > 0 ? bgMusic.duration : 0;
-    const formatTime = time => {
-      const seconds = Math.max(0, Math.floor(Number.isFinite(time) ? time : 0));
-      const minutes = Math.floor(seconds / 60);
-      return `${minutes}:${String(seconds % 60).padStart(2, "0")}`;
-    };
-    const paintProgress = ratio => {
-      const value = `scaleX(${ratio.toFixed(4)})`;
-      if (progress && value !== previousProgress) {
-        progress.style.transform = value;
-        previousProgress = value;
-      }
-    };
-    const paintTime = (position, duration) => {
-      const timeText = `${formatTime(position)} / ${duration > 0 ? formatTime(duration) : "--:--"}`;
-      if (previousTimeText !== timeText) {
-        if (trackTime) trackTime.textContent = timeText;
-        if (dockTime) dockTime.textContent = duration ? timeText : "";
-        previousTimeText = timeText;
-      }
-      const seekText = duration > 0 ? timeText : "播放音乐后可调整进度";
-      if (seekTrack && previousSeekText !== seekText) { seekTrack.setAttribute("aria-valuetext", seekText); previousSeekText = seekText; }
-    };
-    const updateProgress = () => {
-      if (!pageActive) return;
-      const duration = currentDuration();
-      if (seekTrack && previousSeekDisabled !== !duration) { seekTrack.disabled = !duration; previousSeekDisabled = !duration; }
-      if (!duration) endScrub();
-      if (scrubbing) return;
-      const position = duration ? clamp(bgMusic.currentTime, 0, duration) : 0;
-      const ratio = duration ? position / duration : 0;
-      paintProgress(ratio);
-      const seekValue = String(Math.round(ratio * 1000));
-      if (seekTrack && previousSeekValue !== seekValue) { seekTrack.value = seekValue; previousSeekValue = seekValue; }
-      paintTime(position, duration);
-    };
-    let lastMediaPosition = 0;
-    const syncMediaPosition = (force = true) => {
-      if (!mediaSession || typeof mediaSession.setPositionState !== "function") return;
-      const now = performance.now();
-      if (!force && now - lastMediaPosition < 1000) return;
-      lastMediaPosition = now;
-      const duration = currentDuration();
-      try {
-        if (duration && bgMusic.playbackRate > 0) {
-          mediaSession.setPositionState({ duration, playbackRate: bgMusic.playbackRate, position: clamp(bgMusic.currentTime, 0, duration) });
-        } else mediaSession.setPositionState();
-      } catch {}
-    };
-    const seekTo = position => {
-      const duration = currentDuration();
-      if (!duration || !Number.isFinite(position)) return;
-      try { bgMusic.currentTime = clamp(position, 0, duration); } catch { return; }
-      updateProgress();
-      syncMediaPosition();
-    };
-    on(seekTrack, "input", () => {
-      const duration = currentDuration();
-      if (!duration) return;
-      if (!scrubbing) {
-        scrubbing = true;
-        dock.classList.add("scrubbing");
-        resetTilt();
-      }
-      previousSeekValue = seekTrack.value;
-      const ratio = clamp(Number(seekTrack.value) / 1000, 0, 1);
-      paintProgress(ratio);
-      paintTime(ratio * duration, duration);
+    setupVolume(audio);
+    setupTilt(dock);
+    const timeline = createTimeline(audio, dock, media, () => sourceIndex === index);
+    const visualizer = createVisualizer({
+      audio, dock, toggleBtn, requested, isPlaying: () => status === "playing",
+      interrupt: () => finish("interrupted"),
     });
-    const endScrub = () => {
-      if (!scrubbing) return;
-      scrubbing = false;
-      dock.classList.remove("scrubbing");
+    const finish = reason => {
+      if (status === reason) return;
+      request++;
+      setStatus(reason);
+      if (!audio.paused) audio.pause();
+      visualizer.pause(reason === "failed");
+      timeline.cancel();
+      if (reason === "failed") toast("这首音乐暂时无法播放，请重试或切换下一首");
     };
-    on(seekTrack, "change", () => {
-      endScrub();
-      seekTo(Number(seekTrack.value) / 1000 * currentDuration());
-    });
-    const cancelScrub = () => { endScrub(); updateProgress(); };
-    // Returning the thumb to its starting point need not fire "change".
-    on(seekTrack, "pointerup", () => {
-      if (scrubbing) setTimeout(() => { if (scrubbing) cancelScrub(); }, 0);
-    });
-    on(seekTrack, "pointercancel", cancelScrub);
-    on(seekTrack, "blur", cancelScrub);
-
-    let spectrum = null;
-    let loadingSpectrum = false;
-    let lastSpectrumAttempt = -1;
-    let spectrumRetries = 0;
-    const canVisualize = () => pageActive && playing && wantsPlayback && !bgMusic.paused && !bgMusic.ended && !bgMusic.seeking &&
-      audioCtx && audioCtx.state === "running" && analyser && eqEl;
-    const stopViz = (reset = false) => {
-      if (spectrum) spectrum.stop(reset);
-    };
-    const syncViz = () => {
-      if (!canVisualize()) { stopViz(); return; }
-      if (spectrum) { spectrum.start(); return; }
-      if (loadingSpectrum || lastSpectrumAttempt === operation) return;
-      lastSpectrumAttempt = operation;
-      loadingSpectrum = true;
-      const url = spectrumRetries ? spectrumURL + "?retry=" + spectrumRetries : spectrumURL;
-      import(url).then(module => {
-        spectrum = module.createSpectrum({
-          analyser, audio: bgMusic, eqEl, dock, toggleBtn, motionQuery, finePointerQuery, constrainedDevice,
-          effectsEnabled: () => effectsEnabled, canVisualize,
-          isPageActive: () => pageActive, wantsPlayback: () => wantsPlayback,
-        });
-        if (canVisualize()) spectrum.start();
-      }).catch(() => {
-        // A failed decoration must leave audio usable. Retry on a later play.
-        spectrumRetries++;
-      }).finally(() => { loadingSpectrum = false; });
-    };
-
-    const syncAudioState = () => {
-      if (!audioCtx) return;
-      if (audioCtx.state === "running") { connectAnalyser(); syncViz(); return; }
-      stopViz();
-      if (srcNode && wantsPlayback && !bgMusic.paused && (audioCtx.state === "interrupted" || pendingResumes === 0)) {
-        interrupted = true;
-        wantsPlayback = false;
-        operation++;
-        bgMusic.pause();
-        setPlayingUI(false);
-        setHint("音乐：已中断，点 ▶ 继续");
-      }
-    };
-
-    const failPlayback = () => {
-      if (failed) return;
-      failed = true;
-      playing = false;
-      wantsPlayback = false;
-      operation++;
-      bgMusic.pause();
-      if (audioCtx) void audioCtx.suspend().catch(() => {});
-      setPlayingUI(false);
-      stopViz(true);
-      updateProgress();
-      syncMediaPosition();
-      setHint("音乐：暂时无法播放，请重试");
-      toast("这首音乐暂时无法播放，请重试或切换下一首");
-    };
-
-    const updateMediaMetadata = () => {
-      if (!mediaSession || typeof window.MediaMetadata !== "function") return;
-      const track = TRACKS[idx - 1];
-      try { mediaSession.metadata = new window.MediaMetadata({ title: track.title, artist: track.artist }); } catch {}
-    };
-
+    const pause = () => finish("paused");
     const play = async () => {
-      if (wantsPlayback && sourceIndex === idx && !bgMusic.paused) return;
-      const request = ++operation;
-      wantsPlayback = true;
-      failed = false;
-      interrupted = false;
-      playing = false;
-      setHint("音乐：加载中…");
-      setPlayingUI(true);
-      if (sourceIndex !== idx || bgMusic.error) {
-        sourceIndex = idx;
-        bgMusic.src = TRACKS[idx - 1].src;
-      }
-      updateMediaMetadata();
-      try {
-        // Start both in the user gesture; awaiting resume first can lose activation.
-        setupAnalyser();
-        await bgMusic.play();
-      } catch {
-        // load()/pause()/rapid next clicks may abort an obsolete play promise.
-        if (request === operation && wantsPlayback) failPlayback();
-      }
-    };
-
-    const pause = () => {
-      playing = false;
-      wantsPlayback = false;
-      interrupted = false;
-      operation++;
-      bgMusic.pause();
-      setPlayingUI(false);
-      stopViz();
-      updateProgress();
-      setHint("音乐：已暂停");
-    };
-
-    const setTrack = (index, autoplay = false) => {
-      const nextIndex = ((index - 1) % TOTAL_TRACKS + TOTAL_TRACKS) % TOTAL_TRACKS + 1;
-      const changed = nextIndex !== idx;
-      operation++;
-      wantsPlayback = false;
-      failed = false;
-      interrupted = false;
-      bgMusic.pause();
-      if (spectrum && changed && autoplay) spectrum.changeTrack();
-      else stopViz(true);
-      idx = nextIndex;
-      // One src assignment switches a playing track. A paused selection must
-      // release the old resource without downloading its replacement.
-      if (!autoplay && sourceIndex && sourceIndex !== idx) {
-        sourceIndex = 0;
-        bgMusic.removeAttribute("src");
-        bgMusic.load();
-      }
-      endScrub();
-      playing = false;
-      if (changed) storage.setItem("trackIndex", String(idx));
-      if (trackName) {
-        const track = TRACKS[idx - 1];
-        if (titleLine && editionLine) {
-          // The tags use a space and ASCII parentheses for mix names and translations.
-          const suffix = track.title.endsWith(")") ? track.title.lastIndexOf(" (") : -1;
-          titleLine.textContent = suffix < 0 ? track.title : track.title.slice(0, suffix);
-          editionLine.textContent = suffix < 0 ? "" : track.title.slice(suffix);
-          if (changed) revealText(caption);
-        } else {
-          trackName.textContent = track.title;
+      if (requested() && sourceIndex === index && !audio.paused) return;
+      const token = ++request;
+      setStatus("loading");
+      if (sourceIndex !== index || audio.error) {
+        sourceIndex = index;
+        const track = tracks[index - 1];
+        audio.src = track.src;
+        if (media && typeof window.MediaMetadata === "function") {
+          try { media.metadata = new MediaMetadata({ title: track.title, artist: track.artist }); } catch {}
         }
-        trackName.title = `${track.title} — ${track.artist} · 打开歌单与播放设置`;
-        trackName.setAttribute("aria-label", `${track.title}，${track.artist}，打开歌单与播放设置`);
       }
-      if (playlist) playlist.sync();
-      updateProgress();
-      syncMediaPosition();
-      if (autoplay) void play();
-      else {
-        setPlayingUI(false);
-        setHint("音乐：点 ▶ 开始");
+      // Both starts belong to this same user gesture. Awaiting the context
+      // before calling play() can lose activation in mobile browsers.
+      visualizer.prepare();
+      try { await audio.play(); } catch {
+        if (token === request && requested()) finish("failed");
       }
     };
-
+    const renderTitle = () => {
+      const track = tracks[index - 1];
+      const suffix = track.title.endsWith(")") ? track.title.lastIndexOf(" (") : -1;
+      title.textContent = suffix < 0 ? track.title : track.title.slice(0, suffix);
+      edition.textContent = suffix < 0 ? "" : track.title.slice(suffix);
+      trackName.title = `${track.title} — ${track.artist} · 打开歌单与播放设置`;
+      trackName.setAttribute("aria-label", `${track.title}，${track.artist}，打开歌单与播放设置`);
+    };
     const selectTrack = number => {
-      if (number !== idx) setTrack(number, true);
-      else if (bgMusic.paused && !wantsPlayback) void play();
-    };
-    on(trackName, "click", () => {
-      if (!playlist) playlist = createPlaylist(trackName, TRACKS, () => idx, selectTrack);
-      updateProgress();
-      playlist.open();
-    });
-
-    if (mediaSession && typeof mediaSession.setActionHandler === "function") {
-      const actions = {
-        play: () => { void play(); },
-        pause,
-        stop: () => { pause(); seekTo(0); },
-        previoustrack: () => setTrack(idx - 1, true),
-        nexttrack: () => setTrack(idx + 1, true),
-        seekto: details => seekTo(details.seekTime),
-        seekbackward: details => seekTo(bgMusic.currentTime - (Number.isFinite(details.seekOffset) ? details.seekOffset : 10)),
-        seekforward: details => seekTo(bgMusic.currentTime + (Number.isFinite(details.seekOffset) ? details.seekOffset : 10)),
-      };
-      for (const action of Object.keys(actions)) {
-        try { mediaSession.setActionHandler(action, actions[action]); } catch {}
-      }
-    }
-
-    on(toggleBtn, "click", () => { if (wantsPlayback || !bgMusic.paused) pause(); else void play(); });
-    on(nextBtn, "click", () => { setTrack(idx + 1, true); toast("🎧 下一首"); });
-    on(bgMusic, "play", () => {
-      if (bgMusic.paused) return;
-      wantsPlayback = true;
-      setPlayingUI(true);
-      if (audioCtx && audioCtx.state !== "running" && !pendingResumes) void resumeAudio();
-    });
-    on(bgMusic, "playing", () => {
-      if (bgMusic.paused) return;
-      playing = true;
-      setHint("音乐：正在播放");
-      syncViz();
-    });
-    on(bgMusic, "pause", () => {
-      if (!bgMusic.paused) return;
-      playing = false;
-      // A natural end queues pause before ended; retain its intent so only
-      // active listening advances. Seeking a paused song to End stays paused.
-      const naturalEnd = bgMusic.ended && wantsPlayback;
-      if (!naturalEnd) { wantsPlayback = false; operation++; }
-      setPlayingUI(false);
-      stopViz();
-      updateProgress();
-      syncMediaPosition();
-      if (audioCtx) void audioCtx.suspend().catch(() => {});
-      if (!failed && !naturalEnd) setHint(interrupted ? "音乐：已中断，点 ▶ 继续" : "音乐：已暂停");
-    });
-    on(bgMusic, "waiting", () => {
-      if (!wantsPlayback) return;
-      playing = false;
-      setHint("音乐：缓冲中…");
-      stopViz();
-    });
-    on(bgMusic, "timeupdate", () => { updateProgress(); syncMediaPosition(false); });
-    on(bgMusic, "seeking", () => stopViz());
-    on(bgMusic, "seeked", syncViz);
-    for (const event of ["loadedmetadata", "durationchange", "seeked", "emptied", "ratechange"]) {
-      on(bgMusic, event, () => { updateProgress(); syncMediaPosition(); });
-    }
-    on(bgMusic, "ended", () => {
-      if (wantsPlayback) setTrack(idx + 1, true);
-      else { setPlayingUI(false); updateProgress(); }
-    });
-    on(bgMusic, "error", () => {
-      // load() clears MediaError when a new track supersedes an old resource.
-      // A queued event must not turn that healthy replacement into a failure.
-      if (bgMusic.error && sourceIndex === idx) failPlayback();
-    });
-
-    // Tilt reads its bounds once on entry, then coalesces pointer writes per frame.
-    let tiltRAF = 0;
-    let bounds = null;
-    let pointerX = 0;
-    let pointerY = 0;
-    const canTilt = () => pageActive && !scrubbing && effectsEnabled && finePointerQuery.matches && !constrainedDevice && !motionQuery.matches;
-    const resetTilt = () => {
-      cancelAnimationFrame(tiltRAF);
-      tiltRAF = 0;
-      bounds = null;
-      tiltX = tiltY = 0;
-      renderDockTransform();
-    };
-    on(dock, "pointerenter", e => {
-      if (canTilt() && e.pointerType !== "touch") bounds = dock.getBoundingClientRect();
-    }, { passive: true });
-    on(dock, "pointermove", e => {
-      if (!canTilt() || e.pointerType === "touch") {
-        if (tiltX || tiltY) resetTilt();
+      const next = (number - 1 + tracks.length) % tracks.length + 1;
+      if (next === index) {
+        if (!requested() || audio.ended) void play();
         return;
       }
-      if (!bounds) bounds = dock.getBoundingClientRect();
-      pointerX = e.clientX;
-      pointerY = e.clientY;
-      if (tiltRAF) return;
-      tiltRAF = requestAnimationFrame(() => {
-        tiltRAF = 0;
-        if (!bounds || !canTilt()) return;
-        const px = clamp((pointerX - bounds.left) / bounds.width - 0.5, -0.5, 0.5);
-        const py = clamp((pointerY - bounds.top) / bounds.height - 0.5, -0.5, 0.5);
-        tiltX = -py * 10;
-        tiltY = px * 12;
-        renderDockTransform();
-      });
-    }, { passive: true });
-    on(dock, "pointerleave", resetTilt);
-    on(dock, "pointercancel", resetTilt);
-    on(window, "blur", resetTilt);
-    on(window, "resize", resetTilt, { passive: true });
-    on(finePointerQuery, "change", resetTilt);
-    on(motionQuery, "change", () => { stopViz(); resetTilt(); syncViz(); });
-    on(document, "effectschange", () => { resetTilt(); stopViz(); syncViz(); });
-    on(document, "visibilitychange", () => {
-      pageActive = !document.hidden;
-      endScrub();
-      resetTilt();
-      updateProgress();
-      syncViz();
+      visualizer.changeTrack();
+      index = next;
+      storage.setItem("trackIndex", String(index));
+      renderTitle();
+      revealText(caption);
+      if (playlist) playlist.sync();
+      timeline.cancel();
+      // Assigning src in play() stops the old resource. Avoid a second pause
+      // event that would race the new song's first "playing" notification.
+      void play();
+    };
+    const nextTrack = () => selectTrack(index + 1);
+    on(trackName, "click", () => {
+      if (!playlist) playlist = createPlaylist(trackName, tracks, () => index, selectTrack);
+      timeline.sync();
+      playlist.open();
     });
-    on(window, "pagehide", () => { pageActive = false; endScrub(); resetTilt(); stopViz(); });
-    on(window, "pageshow", () => { pageActive = !document.hidden; updateProgress(); syncViz(); });
+    if (media && typeof media.setActionHandler === "function") {
+      const offset = details => Number.isFinite(details.seekOffset) ? details.seekOffset : 10;
+      const actions = {
+        play: () => { void play(); }, pause,
+        stop: () => { pause(); timeline.seekTo(0); },
+        previoustrack: () => selectTrack(index - 1), nexttrack: nextTrack,
+        seekto: details => timeline.seekTo(details.seekTime),
+        seekbackward: details => timeline.seekTo(audio.currentTime - offset(details)),
+        seekforward: details => timeline.seekTo(audio.currentTime + offset(details)),
+      };
+      for (const action of Object.keys(actions)) {
+        try { media.setActionHandler(action, actions[action]); } catch {}
+      }
+    }
 
-    setTrack(idx);
-  };
+    on(toggleBtn, "click", () => { if (requested() || !audio.paused) pause(); else void play(); });
+    on($("#nextTrack"), "click", () => { nextTrack(); toast("🎧 下一首"); });
+    on(audio, "play", () => {
+      if (!audio.paused && !requested()) setStatus("loading");
+    });
+    on(audio, "playing", () => {
+      if (audio.paused || !requested()) return;
+      setStatus("playing");
+      visualizer.sync();
+    });
+    on(audio, "waiting", () => {
+      if (!requested() || audio.paused) return;
+      setStatus("buffering");
+      visualizer.sync();
+    });
+    on(audio, "pause", () => {
+      // A natural end queues pause before ended. Keep the user's intent for
+      // that transition, but never auto-advance a song scrubbed while paused.
+      if (audio.paused && !audio.ended && requested()) pause();
+    });
+    on(audio, "ended", () => {
+      if (audio.ended && requested()) nextTrack();
+      else timeline.sync();
+    });
+    on(audio, "error", () => {
+      if (audio.error && sourceIndex === index) finish("failed");
+    });
 
-  const textAnimations = new WeakMap();
-  const revealText = element => {
-    if (!element || typeof element.animate !== "function" || document.hidden || !effectsEnabled || motionQuery.matches) return;
-    const previous = textAnimations.get(element);
-    if (previous) previous.cancel();
-    textAnimations.set(element, element.animate([
-      { opacity: 0.65, transform: "translateY(3px)" },
-      { opacity: 1, transform: "translateY(0)" },
-    ], { duration: 200, easing: "ease-out" }));
+    // No src, AudioContext or metadata request at startup.
+    renderTitle();
+    setStatus("idle");
+    timeline.sync();
   };
 
   // ---------- init ----------
@@ -1051,14 +1020,10 @@
     setMood(document.documentElement.dataset.mood, false);
     createHearts();
 
-    const showResult = box => {
-      revealText($(".left", box));
-      box.scrollIntoView({ block: "nearest", behavior: effectsEnabled && !motionQuery.matches ? "smooth" : "auto" });
-    };
     const ideaTitle = $("#ideaTitle");
     const ideaSub = $("#ideaSub");
     on($("#ideaBtn"), "click", () => {
-      const it = pick(IDEAS);
+      const it = drawIdea();
       if (ideaTitle) ideaTitle.textContent = it.t;
       if (ideaSub) ideaSub.textContent = it.s;
       showResult($("#ideaBox"));
@@ -1066,7 +1031,7 @@
     });
 
     on($("#copyLineBtn"), "click", async () => {
-      const line = pick(OPENERS);
+      const line = drawOpener();
       if (await copyText(line)) toast("已复制：去发给TA");
     });
 
@@ -1082,11 +1047,11 @@
     };
 
     on($("#funQBtn"), "click", () => {
-      setFun(pick(FUN_Q));
+      setFun(drawQuestion());
       toast("🎲 抽到了一个问题");
     });
     on($("#funCBtn"), "click", () => {
-      setFun(pick(FUN_C));
+      setFun(drawChallenge());
       toast("🪄 任务已发放");
     });
 

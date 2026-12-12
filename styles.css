@@ -24,7 +24,7 @@
 }
 
 /* 主题色：同时驱动背景和细节；预计算颜色兼容旧版内置浏览器。 */
-:root[data-mood="sweet"]{
+:root[data-mood="sweet"], .paletteFade[data-mood="sweet"]{
   --bg0:#1b0614; --bg1:#3b1027;
   --a1:#ffb3d7; --a2:#ff6fb1; --a3:#ffd3f0;
 
@@ -51,7 +51,7 @@
   --play-glow:rgba(255,111,177,0.55);
   --heart-color:rgba(255,153,200,1);
 }
-:root[data-mood="cool"]{
+:root[data-mood="cool"], .paletteFade[data-mood="cool"]{
   --bg0:#05051d; --bg1:#140a38;
   --a1:#c77dff; --a2:#7c5cff; --a3:#00e5ff;
 
@@ -78,7 +78,7 @@
   --play-glow:rgba(124,92,255,0.55);
   --heart-color:rgba(168,113,255,1);
 }
-:root[data-mood="soft"]{
+:root[data-mood="soft"], .paletteFade[data-mood="soft"]{
   --bg0:#02181b; --bg1:#02313b;
   --a1:#9ff3ff; --a2:#61dafb; --a3:#b9ffea;
 
@@ -150,7 +150,7 @@ body{
   overflow-x:hidden;
 }
 
-body::before{
+body::before, .paletteFade{
   content:"";
   position:fixed;
   top:0; right:0; bottom:0; left:0; inset:0;
@@ -174,8 +174,9 @@ body::before{
 }
 @supports (height:100lvh){
   /* Keep the cached texture stable while a mobile browser's toolbar moves. */
-  body::before{ bottom:auto; height:100lvh; }
+  body::before, .paletteFade{ bottom:auto; height:100lvh; }
 }
+.paletteFade{ opacity:0; }
 
 /* 布局 */
 .wrap{
@@ -446,6 +447,7 @@ body::before{
 .btn.ghost{ background: rgba(5,5,30,.8); }
 
 .mini{
+  position:relative;
   margin-top:14px;
   display:flex;
   align-items:center;
@@ -461,6 +463,18 @@ body::before{
 .big{ font-size:16px; font-weight:900; letter-spacing:.2px; text-wrap:balance; }
 .idea{ color: rgba(255,255,255,.88); font-size:13px; margin-top:6px; text-wrap:pretty; }
 .mini .left{ min-width:0; }
+.glint{
+  position:absolute; right:24px; top:-8px; width:16px; height:16px;
+  opacity:0; pointer-events:none; color:var(--a1);
+  background:radial-gradient(circle,#fff,transparent 66%);
+}
+.glint::before,.glint::after{
+  content:""; position:absolute; top:0; left:0; width:100%; height:100%;
+  background:currentColor;
+  clip-path:polygon(50% 0,61% 36%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,39% 36%);
+}
+.glint::before{ background:#fff; }
+.glint::after{ transform:translate(-15px,-2px) scale(.58); }
 #funCopyBtn{ flex:none; white-space:nowrap; }
 @media (max-width:520px), (min-width:861px) and (max-width:1010px){
   .ctaRow .btn{ width:100%; }
@@ -521,7 +535,22 @@ body::before{
     box-shadow: var(--shadow-soft);
   }
   .linkCard:hover::after{ opacity:.45; }
+  @media (prefers-reduced-motion:no-preference){
+    html[data-effects="on"] .ico{ transition:transform .3s cubic-bezier(.22,.75,.28,1.4); }
+    html[data-effects="on"] .linkCard:hover .ico{ transform:rotate(-5deg) scale(1.08); }
+  }
 }
+.linkCard::before{
+  content:""; position:absolute; right:18px; top:50%; height:9px; width:9px;
+  border:solid var(--a1); border-width:1.5px 1.5px 0 0;
+  opacity:0; pointer-events:none; transform:translate(-5px,0);
+  transition:opacity .2s ease,transform .24s ease;
+  background:linear-gradient(135deg,transparent 44%,var(--a1) 45% 55%,transparent 56%);
+}
+@media (hover:hover) and (pointer:fine){
+  html[data-effects="on"] .linkCard:hover::before{ opacity:1; transform:translateY(-50%); }
+}
+html[data-effects="on"] .linkCard:focus-visible::before{ opacity:1; transform:translateY(-50%); }
 
 .ico{
   width:28px; height:28px; border-radius:10px;
@@ -571,8 +600,17 @@ body::before{
   transition: transform .12s ease, border-color .18s ease, box-shadow .18s ease;
 }
 
-.dockLeft{ display:flex; flex:1; min-width:0; }
-.track{ min-width:0; width:100%; max-width:430px; display:flex; flex-direction:column; gap:6px; position: relative; z-index: 1; }
+.dockLeft{ --track-width:430px; display:flex; flex:1; min-width:0; position:relative; }
+.track{ min-width:0; width:100%; max-width:var(--track-width); display:flex; flex-direction:column; gap:6px; position: relative; z-index: 1; }
+.audioTrace{ display:none; }
+@media (min-width:861px) and (min-height:451px) and (hover:hover) and (pointer:fine) and (prefers-reduced-motion:no-preference){
+  .audioTrace{
+    display:block; position:absolute; right:26px; top:50%; transform:translateY(-50%);
+    width:calc(100% - var(--track-width) - 54px); height:44px;
+    opacity:0; transition:opacity .26s ease; pointer-events:none;
+  }
+  html[data-effects="on"] .dock.visual-active .audioTrace{ opacity:1; }
+}
 .track .now{ display:flex; align-items:center; justify-content:space-between; font-size:12px; color:var(--muted); }
 #dockTime{ font-variant-numeric:tabular-nums; white-space:nowrap; }
 .scrubbing #dockTime{ color:var(--a1); }
@@ -659,7 +697,6 @@ body::before{
     grid-area:title; width:100%; min-height:44px; max-width:none;
   }
   .track .bar{ grid-area:seek; margin:4px 0 1px; }
-  .dock .bar{ height:8px; }
   .dock #seekTrack{ height:24px; }
 }
 @media (max-width:360px){
@@ -680,7 +717,6 @@ body::before{
   .dock{ padding-block:6px 9px; bottom:calc(8px + var(--safeB)); }
   .track{ gap:4px; }
   .track .now{ font-size:11px; }
-  .dock .bar{ height:8px; }
 }
 
 .eq i{
@@ -727,8 +763,9 @@ body.is-playing .eq i{
 .eq i:nth-child(9n+8){ --bar-color:#61dafb; }
 .eq i:nth-child(9n+9){ --bar-color:#b9ffea; }
 
-/* 进度条：静态渐变，没有流动动画 */
+/* One ratio drives both the fill and its unscaled point of light. */
 .bar{
+  --played:0;
   position:relative;
   width:100%;
   background: rgba(255,255,255,.06);
@@ -739,21 +776,41 @@ body.is-playing .eq i{
   height: 10px;
   box-shadow: inset 0 0 0 1px rgba(255,255,255,.12);
 }
-.bar > i{
+#progress, .playhead{
+  pointer-events:none;
   display:block;
   height:100%;
   width:100%;
-  border-radius:999px;
-  transform: scaleX(0);
-  transform-origin: left center;
-  transition: transform .2s linear;
+  transition:transform .21s linear;
 }
 #progress{
-  pointer-events:none;
+  border-radius:999px;
+  transform:scaleX(var(--played));
+  transform-origin: left center;
   background: linear-gradient(90deg, var(--a1), var(--a2), var(--a3), var(--a1));
   background-size: 260% 100%;
 }
-.scrubbing #progress{ transition:none; }
+.playhead{
+  position:absolute; top:0; left:0;
+  transform:translateX(calc(100% * var(--played)));
+}
+.playhead::after{
+  content:""; position:absolute; left:-4px; top:50%; width:8px; height:8px;
+  background:#fff; border-radius:50%; box-shadow:0 0 7px var(--a1),0 0 11px var(--a2);
+  opacity:0; transform:translateY(-50%) scale(.75);
+  transition:opacity .16s ease,transform .16s ease;
+}
+html[data-effects="on"] .playing .playhead::after{ opacity:.94; }
+.scrubbing .playhead::after, .bar:focus-within .playhead::after{
+  opacity:1; transform:translateY(-50%) scale(1.15);
+}
+.scrubbing #progress, .scrubbing .playhead{ transition:none; }
+.seekPreview{
+  position:absolute; left:0; bottom:calc(100% + 6px); width:46px;
+  pointer-events:none; font-size:11px; text-align:center; line-height:20px;
+  font-variant-numeric:tabular-nums; font-weight:700;
+  color:var(--a1); border:1px solid var(--stroke); border-radius:7px; background:#09091b;
+}
 
 /* 播放控制按钮 */
 .dockBtns{ display:flex; flex:none; gap:8px; align-items:center; position: relative; z-index: 1; }
@@ -886,7 +943,13 @@ body.is-playing .eq i{
   /* animation-duration / delay 由 JS 动态设置 */
 }
 
-/* 下落 + 轻微漂移 */
+/* The same compositor animation also carries a small lateral drift.
+   Reduced motion retains the original straight, less dense fall. */
+@media (prefers-reduced-motion:no-preference){
+  .heartDrop{ --drift:10px; }
+  .heartDrop:nth-child(even){ --drift:-12px; }
+  .heartDrop:nth-child(5n){ --drift:5px; }
+}
 @keyframes heartFall{
   0%{
     transform: translate3d(0, -10vh, 0) scale(var(--scale, 1));
@@ -895,6 +958,8 @@ body.is-playing .eq i{
   10%{
     opacity: 1;
   }
+  30%{ transform:translate3d(var(--drift,0px),26vh,0) scale(var(--scale,1)); }
+  75%{ transform:translate3d(calc(-1 * var(--drift,0px)),80vh,0) scale(var(--scale,1)); }
   100%{
     transform: translate3d(0, 110vh, 0) scale(var(--scale, 1));
     opacity: 0;
@@ -1002,7 +1067,7 @@ body.is-playing .eq i{
 }
 
 @supports not (background:conic-gradient(red, blue)){
-  body::before{
+  body::before, .paletteFade{
     background:
       radial-gradient(1200px 900px at -10% -10%, var(--wash-a1) 0%, transparent 62%),
       radial-gradient(1200px 900px at 110% -10%, var(--wash-a2) 0%, transparent 62%),
@@ -1046,10 +1111,13 @@ button:focus-visible, a:focus-visible, input:focus-visible{
   background:rgba(5,4,18,.66); border:1px solid rgba(255,255,255,.1);
 }
 #seekTrack{
-  position:absolute; top:-6px; left:0; width:100%; height:26px;
+  position:absolute; top:50%; transform:translateY(-50%); left:0; width:100%; height:26px;
+  appearance:none; -webkit-appearance:none;
   margin:0; padding:0; opacity:0; cursor:pointer;
   touch-action:pan-y;
 }
+#seekTrack::-webkit-slider-thumb{ -webkit-appearance:none; width:1px; height:24px; }
+#seekTrack::-moz-range-thumb{ border:none; width:1px; height:24px; }
 #seekTrack:disabled{ cursor:default; }
 .bar:focus-within{ outline:2px solid var(--a1); outline-offset:4px; }
 @media (hover:hover) and (pointer:fine){
@@ -1124,12 +1192,16 @@ html.playlist-open{ overflow:hidden; }
   background:linear-gradient(120deg, var(--pill-a1), var(--pill-a2));
   border-color:var(--a1); color:#fff; font-weight:700;
 }
-.songTitle, .songArtist{ display:block; }
+.songTitle, .songArtist{ display:block; text-wrap:balance; line-break:strict; }
+.songTitle{ word-break:keep-all; }
 .songArtist{ margin-top:2px; color:var(--muted); font-size:11px; font-weight:400; }
 .playlistTrack.is-current .songTitle::after{ content:" · 当前"; font-size:10px; opacity:.7; }
-/* Keep the close button and playback preferences reachable on short screens.
-   In landscape the whole panel can still scroll when there isn't room. */
-@media (min-height:500px){
+/* The unpaired title uses the last row on small screens. Keep the controls
+   outside the scrolling list whenever at least one full row fits. */
+@media (max-width:520px), (max-height:499px){
+  .playlistTrack:last-child:nth-child(odd){ grid-column:1/-1; }
+}
+@media (min-height:500px), (min-width:521px) and (min-height:360px){
   .playlistPanel{ display:flex; flex-direction:column; max-height:calc(var(--panel-height) - 2px); }
   .playlistHeading, .playlistDescription, .playlistStatus, .playerPreferences{ flex:none; }
   .playlistList{
@@ -1137,13 +1209,6 @@ html.playlist-open{ overflow:hidden; }
     margin:-4px -5px 0; padding:4px 5px 14px; scroll-padding:6px;
     scrollbar-color:rgba(255,255,255,.32) transparent; scrollbar-width:thin;
   }
-}
-@media (min-width:361px) and (max-height:835px){
-  .playlistPanel{ padding-block:20px; }
-  .playlistDescription{ margin:10px 0 12px; }
-  .playlistTrack{ padding-block:9px; }
-  .playerPreferences{ padding-top:12px; }
-  .effectsSetting{ margin-top:8px; padding-top:12px; }
 }
 .playerPreferences{ padding-top:18px; }
 .volumeSetting{ display:flex; gap:12px; align-items:center; min-height:36px; }
@@ -1190,6 +1255,25 @@ html[data-effects="off"] .chip{ transform:none !important; }
   button:focus, a:focus, input:focus{ outline:2px solid var(--a1); outline-offset:4px; }
   #effectsToggle:focus + .effectsSwitch{ outline:2px solid var(--a1); outline-offset:4px; }
 }
+@media (min-width:361px) and (max-height:835px){
+  .playlistPanel{ padding-block:20px; }
+  .playlistDescription{ margin:10px 0 12px; }
+  .playlistTrack{ padding-block:9px; }
+  .playerPreferences{ padding-top:12px; }
+  .effectsSetting{ margin-top:8px; padding-top:12px; }
+}
+@media (min-width:521px) and (max-height:499px){
+  .playlistPanel{ padding:12px 18px; }
+  .playlistEyebrow{ margin-bottom:3px; }
+  .playlistHeading h2{ font-size:18px; }
+  .playlistDescription{ margin:4px 0 8px; line-height:1.4; }
+  .playlistStatus{ padding-bottom:6px; }
+  .playlistList{ padding-bottom:6px; }
+  .playlistTrack{ padding:7px 10px; }
+  .playerPreferences{ padding-top:6px; }
+  .effectsSetting{ margin-top:3px; padding-top:8px; }
+  .effectsSetting small{ margin-top:2px; }
+}
 @media (max-width:360px){
   .playlistPanel{ padding:20px 16px; }
   .playlistHeading h2{ font-size:20px; }
@@ -1200,7 +1284,7 @@ html[data-effects="off"] .chip{ transform:none !important; }
   .volumeSetting{ gap:8px; }
 }
 @media (prefers-reduced-motion:no-preference){
-  .playlistDialog[open], .playlistDialog[data-open]{ animation:playlistEnter .2s ease-out; }
+  html[data-effects="on"] .playlistDialog[open]{ animation:playlistEnter .2s ease-out; }
 }
 @keyframes playlistEnter{ from{ transform:translateY(8px) scale(.985); } to{ transform:none; } }
 
@@ -1209,5 +1293,5 @@ html[data-effects="off"] .chip{ transform:none !important; }
   .iconBtn svg{ fill:ButtonText; }
   .pill[aria-pressed="true"], .playlistTrack.is-current{ border-color:Highlight; }
   .effectsSwitch::after, #progress{ forced-color-adjust:none; background:Highlight; }
-  .heartsLayer, #musicToggle::before, #musicToggle::after{ display:none; }
+  .heartsLayer, #musicToggle::before, #musicToggle::after, .glint, .paletteFade, .audioTrace{ display:none; }
 }
