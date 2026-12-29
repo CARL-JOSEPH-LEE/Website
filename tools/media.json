@@ -2,7 +2,7 @@
   "icons": {
     "tile": 64,
     "name": "assets/channels.webp",
-    "sha256": "d46b40aefaf7fac39e43dd47d97e4f29bd7a7b7e8919d5eb704e44e879104343",
+    "sha256": "055c6e25ee89250d12ccf84669fe30fe72bec35b5100ef88a87a649a187166aa",
     "rows": [
       {
         "name": "assets/icons/github.webp",
@@ -23,6 +23,16 @@
         "name": "assets/icons/kaggle.webp",
         "size": 32,
         "sha256": "4c9d865be0f065320ba4407d22c1229f396d641b38450203e9bcac0665db24c1"
+      },
+      {
+        "name": "assets/icons/openalex.webp",
+        "size": 26,
+        "sha256": "467dc4d7e295cbf6f134b6811f7c11c3e6ec53a3373268a2f90da4d36b687911"
+      },
+      {
+        "name": "assets/icons/hexagon.webp",
+        "size": 26,
+        "sha256": "fcb3afafc52eda6f05d30db484fcc67c96df10015223cfbf2a95fe85cda72166"
       },
       {
         "name": "assets/icons/worldquant-brain.webp",
@@ -63,7 +73,7 @@
     "compact": {
       "tile": 26,
       "name": "assets/channels-1x.webp",
-      "sha256": "69032333adcebd7d7be400cb45f470037369a3dcb4973ffcd17366d7373ef1c9"
+      "sha256": "7e7429275e9e1be99ae5a493e82302338db12a36d0077cd0b45f5a342c53e702"
     }
   },
   "waves": {

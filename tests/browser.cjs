@@ -3,6 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { withTestSite } = require('./preview.cjs');
+const linkCount = 13;
 const checks = [];
 const check = (name, fn) => fn().then(() => { checks.push(name); console.log(`PASS ${name}`); });
 
@@ -79,7 +80,7 @@ withTestSite(async ({ origin }) => {
     await check('Startup loads no audio, creates no AudioContext and schedules no idle RAF', async () => {
       assert.equal(audioRequests.length, 0);
       assert.deepEqual(await page.evaluate(() => [document.querySelector('audio').getAttribute('src'), window.__audioContexts.length, window.__activeFrames.size]), [null, 0, 0]);
-      assert.equal(await page.locator('.linkCard').count(), 11);
+      assert.equal(await page.locator('.linkCard').count(), linkCount);
       assert.equal(await page.locator('.heartsLayer').getAttribute('aria-hidden'), 'true');
       assert.equal(await page.locator('#seekTrack').isDisabled(), true);
       assert(await page.locator('#toast').evaluate(el => !el.classList.contains('show')));
@@ -575,8 +576,8 @@ withTestSite(async ({ origin }) => {
       const noJS = await newContext({ javaScriptEnabled: false });
       const p = await noJS.newPage();
       await p.goto(`${origin}/index.html`, { waitUntil: 'networkidle' });
-      assert.equal(await p.locator('.linkCard').count(), 11);
-      assert.equal(await p.locator('.ico img').count(), 11);
+      assert.equal(await p.locator('.linkCard').count(), linkCount);
+      assert.equal(await p.locator('.ico img').count(), linkCount);
       assert((await p.locator('.linkCard').first().getAttribute('href')).includes('github.com'));
       assert.equal(await p.locator('#musicDock').isVisible(), false);
       await p.locator('#musicLibrary summary').click();

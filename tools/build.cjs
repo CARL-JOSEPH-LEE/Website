@@ -56,9 +56,12 @@ async function useIconSheet(html, styles, images, sheet) {
     const start = html.indexOf(`<img src="${icon.name}"`);
     if (start < 0 || html.indexOf(icon.name) !== html.lastIndexOf(icon.name)) continue;
     const tag = html.slice(start, html.indexOf('>', start) + 1);
-    const size = Number((100 * sheet.tile / icon.size).toFixed(6));
-    const y = Number((100 * row / Math.max(sheet.rows.length - 1, 1)).toFixed(6));
-    const img = tag.replace('<img ', `<img class="ch${row}" `).replace(icon.name, sheet.name);
+    // Three decimal places keep row offsets within 0.01px on this sheet.
+    const size = Number((100 * sheet.tile / icon.size).toFixed(3));
+    const y = Number((100 * row / Math.max(sheet.rows.length - 1, 1)).toFixed(3));
+    // The packed icons share a single request. Keep per-icon hints on standalone files only.
+    const img = tag.replace('<img ', `<img class="ch${row}" `).replace(icon.name, sheet.name)
+      .replace(' decoding="async" loading="lazy"', '');
     html = html.replace(tag, `<picture><source media="${query}" srcset="${sheet.compact.name}">${img}</picture>`);
     rules.push(`.ico .ch${row}{width:${size}%;height:${size}%;object-position:50% ${y}%}`);
     images.delete(icon.name);
