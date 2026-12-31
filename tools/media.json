@@ -2,7 +2,7 @@
   "icons": {
     "tile": 64,
     "name": "assets/channels.webp",
-    "sha256": "055c6e25ee89250d12ccf84669fe30fe72bec35b5100ef88a87a649a187166aa",
+    "sha256": "36e9e6ec3503fb663368f0233ea994597b72d52d841f684ac97f7d115e57051d",
     "rows": [
       {
         "name": "assets/icons/github.webp",
@@ -33,6 +33,11 @@
         "name": "assets/icons/hexagon.webp",
         "size": 26,
         "sha256": "fcb3afafc52eda6f05d30db484fcc67c96df10015223cfbf2a95fe85cda72166"
+      },
+      {
+        "name": "assets/icons/delphi.webp",
+        "size": 26,
+        "sha256": "1f6dd211bf938f7dbc1738ed8b7fa1f9b8c2f6d0ba1b6fa656685d887fd7a1d1"
       },
       {
         "name": "assets/icons/worldquant-brain.webp",
@@ -73,7 +78,7 @@
     "compact": {
       "tile": 26,
       "name": "assets/channels-1x.webp",
-      "sha256": "7e7429275e9e1be99ae5a493e82302338db12a36d0077cd0b45f5a342c53e702"
+      "sha256": "20aec57b0b3413228d3ab2414e22d292e0c6c91dc37c450b0afb0254c1238041"
     }
   },
   "waves": {

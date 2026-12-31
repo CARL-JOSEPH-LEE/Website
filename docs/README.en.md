@@ -44,7 +44,7 @@ In the screenshot, the song is playing at **2:35**. Hovering over **9:47** shows
 
 - Pick **Pink**, **Purple** or **Cyan** at the top. The playlist has volume, mute and motion controls. Turning off decorative effects keeps the main spectrum visible.
 - Use the arrow keys in the track list, `Home` or `End` to jump, `Enter` to play and `Esc` to close.
-- Explore my code, competitions and poetry, or find my papers on OpenAlex and Hexagon. The Chinese prompts include date ideas, conversation starters and challenges you can copy.
+- Explore my code, competitions and poetry. Find my papers on OpenAlex and Hexagon, or see my papers and AI citations on [Delphi.science](https://delphi.science/authors/zhongshu-li). The Chinese prompts include date ideas, conversation starters and challenges you can copy.
 
 ## What loads when
 
@@ -52,7 +52,7 @@ The site uses HTML, CSS and vanilla JavaScript. Preferences and playback positio
 
 | Action | Resources |
 | --- | --- |
-| Open the page | HTML, CSS, the main script, the avatar and one sheet of 13 icons. **5 requests**, about **33.7 KiB** at 1× or **37.9 KiB** on higher-density screens. |
+| Open the page | HTML, CSS, the main script, the avatar and one sheet of 14 icons. **5 requests**, about **33.8 KiB** at 1× or **38.0 KiB** on higher-density screens. |
 | Press play | The selected MP3. Where Web Audio is available, the [visualizer](../src/spectrum.js) draws 28 frequency bands in real time. |
 | Preview a passage | A [1,974-byte waveform sheet](../src/assets/waves.webp) shared by all tracks. The [media tool](../tools/prepare-media.cjs) measures 320 intervals per song ahead of time. |
 

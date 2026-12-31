@@ -56,21 +56,23 @@ async function useIconSheet(html, styles, images, sheet) {
     const start = html.indexOf(`<img src="${icon.name}"`);
     if (start < 0 || html.indexOf(icon.name) !== html.lastIndexOf(icon.name)) continue;
     const tag = html.slice(start, html.indexOf('>', start) + 1);
-    // Three decimal places keep row offsets within 0.01px on this sheet.
-    const size = Number((100 * sheet.tile / icon.size).toFixed(3));
-    const y = Number((100 * row / Math.max(sheet.rows.length - 1, 1)).toFixed(3));
+    const wrapper = `<div class="ico">${tag}</div>`;
+    if (!html.includes(wrapper)) continue;
+    // Let CSS resolve both ratios without rounding repeating percentages.
+    const size = `calc(${100 * sheet.tile}% / ${icon.size})`;
+    const y = `calc(${100 * row}% / ${Math.max(sheet.rows.length - 1, 1)})`;
     // The packed icons share a single request. Keep per-icon hints on standalone files only.
     const img = tag.replace('<img ', `<img class="ch${row}" `).replace(icon.name, sheet.name)
       .replace(' decoding="async" loading="lazy"', '');
-    html = html.replace(tag, `<picture><source media="${query}" srcset="${sheet.compact.name}">${img}</picture>`);
-    rules.push(`.ico .ch${row}{width:${size}%;height:${size}%;object-position:50% ${y}%}`);
+    html = html.replace(wrapper, `<picture class="ico"><source media="${query}" srcset="${sheet.compact.name}">${img}</picture>`);
+    rules.push(`.ico .ch${row}{width:${size};height:${size};object-position:50% ${y}}`);
     images.delete(icon.name);
     packed.push(icon.name);
   }
   if (packed.length) {
     images.set(sheet.name, data);
     images.set(sheet.compact.name, small);
-    rules.push(`.ico picture{display:contents}@media ${query}{.ico img[class]{width:100%;height:100%}}`);
+    rules.push(`@media ${query}{.ico img[class]{width:100%;height:100%}}`);
   }
   return { html, styles: styles + '\n' + rules.join('\n'), packed };
 }
@@ -280,8 +282,18 @@ async function build(outDir = distDir) {
   await copy('LICENSE', path.join(project, 'LICENSE'));
   for (const name of ['robots.txt', 'sitemap.xml']) await copy(name, path.join(srcDir, name));
   html = attachWaves(html.replace(/ data-wave="\d+" data-seconds="\d+"/g, ''), media.waves, images, audioHashes);
-  // Strip tag indentation only. Whitespace in content, script and styles is significant.
-  html = refreshInlineHashes(rewriteAssets(html).replace(/^[ \t]+(?=<)/gm, ''));
+  // Only plain inline tags contain the theme bootstrap and the no-script styles.
+  // Leave external scripts and typed data such as JSON-LD alone.
+  for (const [block, tag, body] of html.matchAll(/<(script|style)>([\s\S]*?)<\/\1>/g)) {
+    const { code } = await transform(body, {
+      loader: tag === 'script' ? 'js' : 'css', charset: 'utf8', minify: true, target: 'es2020',
+    });
+    html = html.replace(block, () => `<${tag}>${code.trim()}</${tag}>`);
+  }
+  // Omit standalone comments and indentation around tags in the published page.
+  html = refreshInlineHashes(rewriteAssets(html)
+    .replace(/^[ \t]*<!--.*-->$/gm, '')
+    .replace(/>\s*\n\s*/g, '>').replace(/\n[ \t]*(?=<\/)/g, ''));
   textFiles.set('index.html', Buffer.from(html));
   let rawBytes = 0, brotliBytes = 0, gzipBytes = 0;
   let pageRepresentations;

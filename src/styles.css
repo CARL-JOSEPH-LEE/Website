@@ -319,12 +319,12 @@ body::before,.paletteFade{
   .linkMeta .d{ font-size:11px; }
   .linkCard::before{ display:none; }
 }
-@media (max-width:370px){
+@media (max-width:390px){
   .linksGrid{ gap:6px; }
   .linkCard{ gap:6px; padding:8px 6px; }
   .linkMeta .t{ font-size:12px; }
 }
-@media (max-width:330px){ .linksGrid{ grid-template-columns:minmax(0,1fr); } }
+@media (max-width:359px){ .linksGrid{ grid-template-columns:minmax(0,1fr); } }
 @media (hover:hover) and (pointer:fine){
   .linkCard:hover,.btn:hover,.pill:hover,.copyResult:hover,.queueButton:hover{
     transform:translateY(-1px); border-color:var(--ring-a1);
