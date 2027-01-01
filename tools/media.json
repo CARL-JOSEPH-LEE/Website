@@ -2,7 +2,7 @@
   "icons": {
     "tile": 64,
     "name": "assets/channels.webp",
-    "sha256": "36e9e6ec3503fb663368f0233ea994597b72d52d841f684ac97f7d115e57051d",
+    "sha256": "821f770673562d0d78cb59fbe3a98998186176d7c86847a64c444d4b7c870d0a",
     "rows": [
       {
         "name": "assets/icons/github.webp",
@@ -23,6 +23,16 @@
         "name": "assets/icons/kaggle.webp",
         "size": 32,
         "sha256": "4c9d865be0f065320ba4407d22c1229f396d641b38450203e9bcac0665db24c1"
+      },
+      {
+        "name": "assets/icons/orcid.webp",
+        "size": 64,
+        "sha256": "28e3d6011afd5e4e5d98e1741ded3498e032c3636d5a2b31c39754e037b70e66"
+      },
+      {
+        "name": "assets/icons/aixiv.webp",
+        "size": 64,
+        "sha256": "2077caa4eb69e2b1ed7618c60f79da7ff75f829af87cd52425b9104cae6340bc"
       },
       {
         "name": "assets/icons/openalex.webp",
@@ -78,7 +88,7 @@
     "compact": {
       "tile": 26,
       "name": "assets/channels-1x.webp",
-      "sha256": "20aec57b0b3413228d3ab2414e22d292e0c6c91dc37c450b0afb0254c1238041"
+      "sha256": "fc1cf7a7190dda9e533f2063e17d3eca733da1414bcfbc06a182692297634a8f"
     }
   },
   "waves": {

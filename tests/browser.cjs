@@ -3,7 +3,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { chromium } = require('playwright');
 const { withTestSite } = require('./preview.cjs');
-const linkCount = 14;
+const linkCount = 16;
 const checks = [];
 const check = (name, fn) => fn().then(() => { checks.push(name); console.log(`PASS ${name}`); });
 
