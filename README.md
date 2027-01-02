@@ -42,7 +42,7 @@
 
 ## 边听边逛
 
-- 从「我的链接」找到我的 GitHub、洛谷、Kaggle 和中国诗歌网。我的学术档案在 [ORCID](https://orcid.org/0009-0000-8241-0182)，论文可以在 [aiXiv](https://aixiv.online/user/ZhongshuLi)、OpenAlex 和 Hexagon 上找到。[Delphi.science](https://delphi.science/authors/zhongshu-li) 还列出了 AI 引用。「竞赛荣誉」里有我的第一届 CACC 总决赛证书，安全赛道第十名、银奖。
+- 从「我的链接」找到我的 GitHub、洛谷、Kaggle 和中国诗歌网。我的学术档案在 [ORCID](https://orcid.org/0009-0000-8241-0182)，论文可以在 [aiXiv](https://aixiv.online/user/ZhongshuLi)、OpenAlex、[Semantic Scholar](https://www.semanticscholar.org/author/Zhongshu-Li/2606379765) 和 Hexagon 上找到。[Delphi.science](https://delphi.science/authors/zhongshu-li) 还列出了 AI 引用。「竞赛荣誉」里有我的第一届 CACC 总决赛证书，安全赛道第十名、银奖。
 - 抽个约会灵感，或从「你最难忘的一首歌是哪首？」聊起。开场白、问题和挑战都可以复制。
 - 在页面顶部切换 Pink、Purple、Cyan，星球和播放器也会跟着换色。歌单里可以调音量、静音或关闭氛围动效，关掉装饰后仍能看到主频谱。
 
@@ -52,7 +52,7 @@
 
 | 操作 | 浏览器加载的内容 |
 | --- | --- |
-| 初次打开 | HTML、CSS、主脚本、头像和一张含 16 个平台图标的合图。共 **5 个请求**，普通屏约 **35 KiB**，高分屏约 **40 KiB**。 |
+| 初次打开 | HTML、CSS、主脚本、头像和一张含 17 个平台图标的合图。共 **5 个请求**，普通屏约 **35.9 KiB**，高分屏约 **41.5 KiB**。 |
 | 开始播放 | 当前 MP3。支持 Web Audio 时，按需加载[频谱模块](src/spectrum.js)，实时绘制 28 个频段。 |
 | 预览进度 | 11 首歌共用一张 **1,974 字节**的[波形图](src/assets/waves.webp)，无需额外解码音频。 |
 

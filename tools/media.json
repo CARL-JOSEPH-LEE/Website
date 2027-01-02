@@ -2,7 +2,7 @@
   "icons": {
     "tile": 64,
     "name": "assets/channels.webp",
-    "sha256": "821f770673562d0d78cb59fbe3a98998186176d7c86847a64c444d4b7c870d0a",
+    "sha256": "d7ac9829845989c7ad8e0894fc88baa62508460442c0943aaa18b5f8fe6499f6",
     "rows": [
       {
         "name": "assets/icons/github.webp",
@@ -38,6 +38,11 @@
         "name": "assets/icons/openalex.webp",
         "size": 26,
         "sha256": "467dc4d7e295cbf6f134b6811f7c11c3e6ec53a3373268a2f90da4d36b687911"
+      },
+      {
+        "name": "assets/icons/semantic-scholar.webp",
+        "size": 64,
+        "sha256": "bf304ffcf4f9e03d14f15b3117bce968fe66df8fff14d57228c989f9951e477e"
       },
       {
         "name": "assets/icons/hexagon.webp",
@@ -88,7 +93,7 @@
     "compact": {
       "tile": 26,
       "name": "assets/channels-1x.webp",
-      "sha256": "fc1cf7a7190dda9e533f2063e17d3eca733da1414bcfbc06a182692297634a8f"
+      "sha256": "9035d46d9dd4a984481d91c4efd7c1425e851b75e34aa9881120e32460c1776a"
     }
   },
   "waves": {
